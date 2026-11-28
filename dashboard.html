@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LSPD MDT — Terminal Opérationnel</title>
+  <link rel="stylesheet" id="theme-stylesheet" href="css/theme-lspd.css" />
+  <link rel="stylesheet" href="css/main.css" />
+</head>
+<body>
+
+  <div class="app-shell">
+    <!-- Barre latérale -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-emblem">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h2>LSPD MDT</h2>
+          <span>Terminal v1.0</span>
+        </div>
+      </div>
+
+      <!-- Profil de l'officier connecté -->
+      <div class="officer-card">
+        <div class="officer-top">
+          <span class="officer-name" id="officer-fullname">Chargement...</span>
+          <span class="badge-pill" id="officer-badge">#---</span>
+        </div>
+        <div class="officer-rank" id="officer-rank">---</div>
+        <select id="officer-status-select" class="status-select" aria-label="Statut radio"></select>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="nav-menu">
+        <div class="nav-section-title">Opérations</div>
+        <a href="#dashboard" class="nav-item" data-route="dashboard">Tableau de bord</a>
+        <a href="#dispatch" class="nav-item" data-route="dispatch">
+          Dispatch & 911 <span class="nav-tag">B3</span>
+        </a>
+
+        <div class="nav-section-title">Bases de données</div>
+        <a href="#citizens" class="nav-item" data-route="citizens">
+          Citoyens & Casier <span class="nav-tag">B2</span>
+        </a>
+        <a href="#registry" class="nav-item" data-route="registry">
+          Armes & Véhicules <span class="nav-tag">B2</span>
+        </a>
+        <a href="#reports" class="nav-item" data-route="reports">
+          Rapports & Code Pénal <span class="nav-tag">B3</span>
+        </a>
+
+        <div class="nav-section-title">Département</div>
+        <a href="#manual" class="nav-item" data-route="manual">
+          Manuel LSPD <span class="nav-tag">B4</span>
+        </a>
+        <a href="#admin" class="nav-item hidden" id="nav-admin" data-route="admin">
+          Administration
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn btn-danger btn-full btn-sm" id="btn-logout">
+          Fin de service / Déconnexion
+        </button>
+      </div>
+    </aside>
+
+    <!-- Zone principale -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-title" id="topbar-title">Tableau de bord</div>
+        <div class="topbar-meta">
+          <span id="officer-callsign-top">Indicatif : --</span>
+          <span class="clock-pill" id="live-clock">--:--:--</span>
+        </div>
+      </header>
+
+      <main class="content-container" id="view-container">
+        <!-- Le contenu du module actif est injecté ici par router.js -->
+      </main>
+    </div>
+  </div>
+
+  <script type="module">
+    import { requireAuth, logoutOfficer, updateOfficerStatus, showToast } from "./js/core/auth.js";
+    import { getRankById, hasPermission, RADIO_STATUSES } from "./js/config/ranks.js";
+    import { initRouter } from "./js/core/router.js";
+
+    // Horloge temps réel
+    const updateClock = () => {
+      const now = new Date();
+      document.getElementById("live-clock").textContent = now.toLocaleTimeString("fr-FR");
+    };
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // Remplir le sélecteur de statut radio
+    const statusSelect = document.getElementById("officer-status-select");
+    statusSelect.innerHTML = RADIO_STATUSES.map(
+      (s) => `<option value="${s.code}">${s.label}</option>`
+    ).join("");
+
+    // Démarrage sécurisé du MDT
+    requireAuth((user, profile) => {
+      const rank = getRankById(profile.rankId);
+
+      document.getElementById("officer-fullname").textContent = `${profile.firstName} ${profile.lastName}`;
+      document.getElementById("officer-badge").textContent = `#${profile.badgeNumber}`;
+      document.getElementById("officer-rank").textContent = `${rank.label} (${rank.badge})`;
+      document.getElementById("officer-callsign-top").textContent = `Indicatif : ${profile.callsign || "--"}`;
+      statusSelect.value = profile.status || "10-7";
+
+      if (hasPermission(profile, "admin")) {
+        document.getElementById("nav-admin").classList.remove("hidden");
+      }
+
+      statusSelect.addEventListener("change", async () => {
+        try {
+          await updateOfficerStatus(user.uid, statusSelect.value);
+          showToast(`Statut radio passé en ${statusSelect.value}`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Impossible de mettre à jour le statut.", "error");
+        }
+      });
+
+      document.getElementById("btn-logout").addEventListener("click", () => {
+        logoutOfficer(user.uid);
+      });
+
+      initRouter(profile);
+    });
+  </script>
+</body>
+</html>

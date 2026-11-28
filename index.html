@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LSPD MDT — Connexion Terminal</title>
+  <link rel="stylesheet" href="css/theme-lspd.css" />
+  <link rel="stylesheet" href="css/main.css" />
+</head>
+<body class="login-body">
+
+  <main class="login-card">
+    <div class="login-header">
+      <div class="lspd-badge-icon" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+          <path d="M12 7l1.5 3 3.3.5-2.4 2.3.6 3.2L12 14.4 9 16l.6-3.2L7.2 10.5l3.3-.5L12 7z"/>
+        </svg>
+      </div>
+      <h1>LSPD — Mobile Data Terminal</h1>
+      <p>Los Santos Police Department • Accès Sécurisé</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab active" id="tab-login">Connexion</button>
+      <button type="button" class="auth-tab" id="tab-register">Créer un compte</button>
+    </div>
+
+    <div id="auth-alert" class="alert-box"></div>
+
+    <!-- Formulaire de Connexion -->
+    <form id="login-form">
+      <div class="form-group">
+        <label for="login-badge">Matricule ou Email</label>
+        <input type="text" id="login-badge" placeholder="Ex: 101" required autocomplete="username" />
+        <div class="form-hint">Entrez simplement votre numéro de matricule (ex: 101).</div>
+      </div>
+
+      <div class="form-group">
+        <label for="login-password">Mot de passe</label>
+        <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password" />
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full" id="btn-login">
+        Accéder au Terminal
+      </button>
+    </form>
+
+    <!-- Formulaire d'Inscription -->
+    <form id="register-form" class="hidden">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="reg-badge">Matricule</label>
+          <input type="text" id="reg-badge" placeholder="Ex: 101" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-callsign">Indicatif Radio</label>
+          <input type="text" id="reg-callsign" placeholder="Ex: 1-A-12" required />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="reg-firstname">Prénom</label>
+          <input type="text" id="reg-firstname" placeholder="John" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-lastname">Nom</label>
+          <input type="text" id="reg-lastname" placeholder="Miller" required />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="reg-password">Mot de passe (6 caractères min.)</label>
+        <input type="password" id="reg-password" placeholder="••••••••" minlength="6" required />
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full" id="btn-register">
+        Enregistrer l'officier
+      </button>
+      <div class="form-hint" style="text-align:center; margin-top:10px;">
+        Le tout premier compte créé obtient automatiquement le grade <strong>Chief of Police</strong>.
+      </div>
+    </form>
+  </main>
+
+  <script type="module">
+    import { auth } from "./js/config/firebase.js";
+    import { loginOfficer, registerOfficer } from "./js/core/auth.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+    // Si déjà connecté, direction le dashboard
+    onAuthStateChanged(auth, (user) => {
+      if (user) window.location.href = "dashboard.html";
+    });
+
+    const tabLogin = document.getElementById("tab-login");
+    const tabRegister = document.getElementById("tab-register");
+    const loginForm = document.getElementById("login-form");
+    const registerForm = document.getElementById("register-form");
+    const alertBox = document.getElementById("auth-alert");
+
+    const showAlert = (msg, type = "error") => {
+      alertBox.textContent = msg;
+      alertBox.className = `alert-box ${type}`;
+    };
+
+    const clearAlert = () => {
+      alertBox.className = "alert-box";
+      alertBox.textContent = "";
+    };
+
+    tabLogin.addEventListener("click", () => {
+      tabLogin.classList.add("active");
+      tabRegister.classList.remove("active");
+      loginForm.classList.remove("hidden");
+      registerForm.classList.add("hidden");
+      clearAlert();
+    });
+
+    tabRegister.addEventListener("click", () => {
+      tabRegister.classList.add("active");
+      tabLogin.classList.remove("active");
+      registerForm.classList.remove("hidden");
+      loginForm.classList.add("hidden");
+      clearAlert();
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert();
+      const btn = document.getElementById("btn-login");
+      btn.disabled = true;
+      btn.textContent = "Authentification...";
+
+      try {
+        await loginOfficer(
+          document.getElementById("login-badge").value,
+          document.getElementById("login-password").value
+        );
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        console.error(err);
+        showAlert("Matricule ou mot de passe incorrect (vérifiez aussi que Firebase Auth Email/Password est activé).");
+        btn.disabled = false;
+        btn.textContent = "Accéder au Terminal";
+      }
+    });
+
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert();
+      const btn = document.getElementById("btn-register");
+      btn.disabled = true;
+      btn.textContent = "Création du dossier...";
+
+      try {
+        await registerOfficer({
+          badgeNumber: document.getElementById("reg-badge").value,
+          callsign: document.getElementById("reg-callsign").value,
+          firstName: document.getElementById("reg-firstname").value,
+          lastName: document.getElementById("reg-lastname").value,
+          password: document.getElementById("reg-password").value
+        });
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        console.error(err);
+        if (err.code === "auth/email-already-in-use") {
+          showAlert("Ce matricule est déjà enregistré dans le MDT.");
+        } else if (err.code === "auth/weak-password") {
+          showAlert("Le mot de passe doit contenir au moins 6 caractères.");
+        } else {
+          showAlert("Erreur : " + err.message);
+        }
+        btn.disabled = false;
+        btn.textContent = "Enregistrer l'officier";
+      }
+    });
+  </script>
+</body>
+</html>

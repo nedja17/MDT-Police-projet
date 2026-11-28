@@ -1,0 +1,26 @@
+/* Thème LSPD - Los Santos Police Department */
+:root {
+  --bg-app: #090d16;
+  --bg-sidebar: #0d1321;
+  --bg-surface: #121a2d;
+  --bg-surface-hover: #18233c;
+  --bg-input: #0a101d;
+
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(56, 189, 248, 0.35);
+
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-secondary: #38bdf8;
+  --accent-gold: #f59e0b;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --status-green: #10b981;
+  --status-amber: #f59e0b;
+  --status-red: #ef4444;
+  --status-blue: #3b82f6;
+  --status-gray: #64748b;
+}

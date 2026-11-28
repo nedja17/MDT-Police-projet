@@ -1,0 +1,26 @@
+/* Thème LSSD / Sheriff - Prêt pour activation future */
+:root {
+  --bg-app: #12100d;
+  --bg-sidebar: #1a1611;
+  --bg-surface: #231e17;
+  --bg-surface-hover: #2d261d;
+  --bg-input: #14110d;
+
+  --border-subtle: rgba(214, 185, 140, 0.16);
+  --border-strong: rgba(217, 119, 6, 0.45);
+
+  --accent-primary: #b45309;
+  --accent-primary-hover: #92400e;
+  --accent-secondary: #f59e0b;
+  --accent-gold: #eab308;
+
+  --text-primary: #fafaf9;
+  --text-secondary: #a8a29e;
+  --text-muted: #78716c;
+
+  --status-green: #10b981;
+  --status-amber: #f59e0b;
+  --status-red: #ef4444;
+  --status-blue: #3b82f6;
+  --status-gray: #78716c;
+}
