@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LSPD MDT — Initialisation Complète v3.0</title>
+  <title>LSPD MDT — Initialisation Complète v4.2 Ultimate</title>
   <link rel="stylesheet" href="css/theme-lspd.css" />
   <link rel="stylesheet" href="css/main.css" />
 </head>
@@ -17,7 +17,7 @@
           <path d="M12 7l1.5 3 3.3.5-2.4 2.3.6 3.2L12 14.4 9 16l.6-3.2L7.2 10.5l3.3-.5L12 7z"/>
         </svg>
       </div>
-      <h1>Initialisation Complète du MDT LSPD v3.0</h1>
+      <h1>Initialisation Complète du MDT LSPD v4.2 Ultimate</h1>
       <p>Crée en 1 clic les 5 comptes de connexion + 35 policiers, 200 citoyens, 40 casiers, 60 armes, 100 véhicules, dossiers preuves, discussions & planning dispatch de la semaine.</p>
     </div>
 
@@ -53,11 +53,11 @@
     import { populateRealisticDatabase } from "./js/core/seeder.js";
 
     const PRESET_ACCOUNTS = [
-      { badgeNumber: "001", password: "AdminLSPD!2026",   firstName: "Système", lastName: "Admin",  callsign: "ADMIN",  rankId: "chief",     roles: [],            isAdmin: true,  hiddenFromDispatch: true,  note: "Super-Admin INVISIBLE (Fantôme)" },
-      { badgeNumber: "100", password: "ChiefLSPD!2026",   firstName: "Marcus",  lastName: "Vance",  callsign: "1-C-01", rankId: "chief",     roles: [],            isAdmin: true,  hiddenFromDispatch: false, note: "Chief of Police (Panneau Direction)" },
-      { badgeNumber: "201", password: "SgtLSPD!2026",     firstName: "Elena",   lastName: "Reyes",  callsign: "1-S-01", rankId: "sergeant",  roles: ["detective"], isAdmin: false, hiddenFromDispatch: false, note: "Edit Dispatch + Detective + SGT+" },
-      { badgeNumber: "301", password: "OfficerLSPD!2026", firstName: "Lucas",   lastName: "Mercer", callsign: "1-A-12", rankId: "officer_2", roles: ["swat"],      isAdmin: false, hiddenFromDispatch: false, note: "Voit Dispatch + SWAT" },
-      { badgeNumber: "401", password: "RookieLSPD!2026",  firstName: "Noah",    lastName: "Brooks", callsign: "1-R-01", rankId: "rookie",    roles: [],            isAdmin: false, hiddenFromDispatch: false, note: "Rookie (sans Dispatch ni SGT+)" }
+      { badgeNumber: "001", password: "AdminLSPD!2026",   firstName: "Système", lastName: "Admin",  callsign: "ADMIN",  rankId: "chief",     roles: [],            certifications: ["ppa","cevital","shotgun","mp5","m4"], isAdmin: true,  hiddenFromDispatch: true,  note: "Super-Admin INVISIBLE (Fantôme)" },
+      { badgeNumber: "100", password: "ChiefLSPD!2026",   firstName: "Marcus",  lastName: "Vance",  callsign: "1-C-01", rankId: "chief",     roles: [],            certifications: ["ppa","cevital","shotgun","mp5","m4","interceptor"], isAdmin: true,  hiddenFromDispatch: false, note: "Chief (PPA, Pompe, MP5, M4)" },
+      { badgeNumber: "201", password: "SgtLSPD!2026",     firstName: "Elena",   lastName: "Reyes",  callsign: "1-S-01", rankId: "sergeant",  roles: ["detective"], certifications: ["ppa","cevital","shotgun","mp5"], isAdmin: false, hiddenFromDispatch: false, note: "Sergeant (PPA, Pompe, MP5, Detective)" },
+      { badgeNumber: "301", password: "OfficerLSPD!2026", firstName: "Lucas",   lastName: "Mercer", callsign: "1-A-12", rankId: "officer_2", roles: ["swat"],      certifications: ["ppa","cevital","shotgun","medic"], isAdmin: false, hiddenFromDispatch: false, note: "Officer II (PPA, Pompe, SWAT)" },
+      { badgeNumber: "401", password: "RookieLSPD!2026",  firstName: "Noah",    lastName: "Brooks", callsign: "1-R-01", rankId: "rookie",    roles: [],            certifications: ["ppa"], isAdmin: false, hiddenFromDispatch: false, note: "Rookie (PPA, Glock + Taser)" }
     ];
 
     const tbody = document.getElementById("setup-accounts-tbody");

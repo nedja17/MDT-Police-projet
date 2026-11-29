@@ -6,10 +6,12 @@ import {
   MDT_TABS,
   MDT_ACTIONS,
   DEFAULT_PERMISSIONS,
+  CERTIFICATIONS,
   isHighAdmin
 } from "../config/ranks.js";
 import { createOfficerAsAdmin, seedDefaultMdtData } from "../core/auth.js";
-import { escapeHtml, generatePassword, showToast } from "../core/utils.js";
+import { escapeHtml, formatDate, generatePassword, showToast } from "../core/utils.js";
+import { logAudit } from "../core/audit.js";
 import {
   collection,
   getDocs,
@@ -19,6 +21,7 @@ import {
   deleteDoc,
   orderBy,
   query,
+  limit,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
@@ -43,6 +46,7 @@ export async function renderAdmin(container, ctx) {
         <button type="button" class="sub-tab" data-admintab="permissions">Permissions par Grade</button>
         <button type="button" class="sub-tab" data-admintab="ranks">Gérer les Grades</button>
         <button type="button" class="sub-tab" data-admintab="roles">Gérer les Rôles</button>
+        <button type="button" class="sub-tab" data-admintab="audit">Journal d'Audit</button>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <span class="badge-pill purple">${ctx.officer.hiddenFromDispatch ? "MODE FANTÔME ACTIF" : "VISIBLE EN DISPATCH"}</span>
@@ -80,7 +84,7 @@ export async function renderAdmin(container, ctx) {
                 <th>Indicatif</th>
                 <th>Dépt.</th>
                 <th>Grade</th>
-                <th>Rôles Spéciaux</th>
+                <th>Rôles & Certifications</th>
                 <th class="center">Admin</th>
                 <th class="center">Fantôme</th>
                 <th>Actions</th>
@@ -259,6 +263,26 @@ export async function renderAdmin(container, ctx) {
         </div>
       </div>
     </div>
+
+    <!-- 5. JOURNAL D'AUDIT (LOGS DIRECTION) -->
+    <div id="admin-tab-audit" class="hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <h3>Journal d'Audit du MDT (100 dernières actions)</h3>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-audit">Actualiser les logs</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Officier</th><th>Action</th><th>Cible</th><th>Détails</th></tr>
+            </thead>
+            <tbody id="audit-logs-tbody">
+              <tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Chargement des logs...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   `;
 
   // Navigation sous-onglets
@@ -267,7 +291,7 @@ export async function renderAdmin(container, ctx) {
       container.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       const target = btn.dataset.admintab;
-      ["accounts", "create", "permissions", "ranks", "roles"].forEach((id) => {
+      ["accounts", "create", "permissions", "ranks", "roles", "audit"].forEach((id) => {
         document.getElementById(`admin-tab-${id}`).classList.toggle("hidden", id !== target);
       });
     });
@@ -377,6 +401,7 @@ export async function renderAdmin(container, ctx) {
     filtered.forEach((off) => {
       const isSelf = off.uid === ctx.officer.uid;
       const offRoles = Array.isArray(off.roles) ? off.roles : [];
+      const offCerts = Array.isArray(off.certifications) ? off.certifications : [];
 
       const rankOpts = ctx.ranks.map((r) => `<option value="${r.id}" ${off.rankId === r.id ? "selected" : ""}>${r.label}</option>`).join("");
       const deptOpts = Object.values(DEPARTMENTS).map((d) => `<option value="${d.id}" ${(off.department || "LSPD") === d.id ? "selected" : ""}>${d.shortName}</option>`).join("");
@@ -395,7 +420,17 @@ export async function renderAdmin(container, ctx) {
           <td><input type="text" class="callsign-input" data-uid="${off.uid}" value="${escapeHtml(off.callsign || "")}" style="max-width:95px; padding:5px 7px;" /></td>
           <td><select class="dept-select" data-uid="${off.uid}" style="max-width:85px; padding:5px 7px;">${deptOpts}</select></td>
           <td><select class="rank-select" data-uid="${off.uid}" style="max-width:170px; padding:5px 7px;">${rankOpts}</select></td>
-          <td style="min-width:190px;">${rolesCheckboxes}</td>
+          <td style="min-width:220px;">
+            <div>${rolesCheckboxes}</div>
+            <div style="margin-top:4px; padding-top:4px; border-top:1px dashed var(--border-subtle);">
+              ${CERTIFICATIONS.map((c) => `
+                <label style="display:inline-flex; align-items:center; gap:3px; margin:2px 5px 0 0; font-size:0.68rem; text-transform:none; cursor:pointer; color:${c.color};">
+                  <input type="checkbox" class="off-cert-cb" data-uid="${off.uid}" value="${c.id}" ${offCerts.includes(c.id) ? "checked" : ""} style="width:12px; height:12px;" />
+                  ${escapeHtml(c.label)}
+                </label>
+              `).join("")}
+            </div>
+          </td>
           <td class="center"><input type="checkbox" class="admin-check" data-uid="${off.uid}" ${off.isAdmin ? "checked" : ""} ${isSelf ? "disabled" : ""} /></td>
           <td class="center"><input type="checkbox" class="ghost-check" data-uid="${off.uid}" ${off.hiddenFromDispatch ? "checked" : ""} /></td>
           <td>
@@ -418,16 +453,20 @@ export async function renderAdmin(container, ctx) {
         const uid = btn.dataset.uid;
         const selectedRoles = [];
         tbody.querySelectorAll(`.off-role-cb[data-uid="${uid}"]:checked`).forEach((cb) => selectedRoles.push(cb.value));
+        const selectedCerts = [];
+        tbody.querySelectorAll(`.off-cert-cb[data-uid="${uid}"]:checked`).forEach((cb) => selectedCerts.push(cb.value));
 
         await updateDoc(doc(db, "officers", uid), {
           callsign: tbody.querySelector(`.callsign-input[data-uid="${uid}"]`).value.trim().toUpperCase(),
           department: tbody.querySelector(`.dept-select[data-uid="${uid}"]`).value,
           rankId: tbody.querySelector(`.rank-select[data-uid="${uid}"]`).value,
           roles: selectedRoles,
+          certifications: selectedCerts,
           isAdmin: tbody.querySelector(`.admin-check[data-uid="${uid}"]`).checked,
           hiddenFromDispatch: tbody.querySelector(`.ghost-check[data-uid="${uid}"]`).checked
         });
-        showToast("Compte & rôles mis à jour en temps réel !", "success");
+        logAudit(ctx.officer, "Profil officier modifié", uid, `Rôles: ${selectedRoles.join(",")} | Certs: ${selectedCerts.join(",")}`);
+        showToast("Compte, rôles & certifications mis à jour !", "success");
       });
     });
 
@@ -618,5 +657,36 @@ export async function renderAdmin(container, ctx) {
   buildMatrix();
   renderRanksTable();
   renderRolesTable();
+  // Charger le Journal d'Audit
+  const loadAuditLogs = async () => {
+    const tbody = document.getElementById("audit-logs-tbody");
+    if (!tbody) return;
+    try {
+      const snap = await getDocs(query(collection(db, "audit_logs"), orderBy("createdAt", "desc"), limit(100)));
+      if (snap.empty) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Aucune action enregistrée dans le journal.</td></tr>`;
+        return;
+      }
+      const rows = [];
+      snap.forEach((d) => {
+        const l = d.data();
+        rows.push(`
+          <tr>
+            <td style="font-size:0.76rem; color:var(--text-muted); white-space:nowrap;">${formatDate(l.createdAt)}</td>
+            <td><strong>${escapeHtml(l.actorName)}</strong> <span class="badge-pill">#${escapeHtml(l.actorBadge)}</span></td>
+            <td><span class="badge-pill gold">${escapeHtml(l.action)}</span></td>
+            <td style="font-size:0.82rem;">${escapeHtml(l.target || "—")}</td>
+            <td style="font-size:0.78rem; color:var(--text-secondary);">${escapeHtml(l.details || "—")}</td>
+          </tr>
+        `);
+      });
+      tbody.innerHTML = rows.join("");
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Impossible de charger les logs.</td></tr>`;
+    }
+  };
+  document.getElementById("btn-refresh-audit").addEventListener("click", loadAuditLogs);
+  loadAuditLogs();
+
   await loadRoster();
 }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LSPD MDT — Terminal Opérationnel</title>
+  <title>LSPD / LSSD MDT — Terminal Opérationnel</title>
   <link rel="stylesheet" id="theme-stylesheet" href="css/theme-lspd.css" />
   <link rel="stylesheet" href="css/main.css" />
 </head>
@@ -19,7 +19,7 @@
         </div>
         <div class="brand-text">
           <h2 id="dept-title">LSPD MDT</h2>
-          <span>Terminal Intégral v3.0</span>
+          <span>Terminal Ultimate v4.2</span>
         </div>
       </div>
 
@@ -39,16 +39,22 @@
         <a href="#dashboard" class="nav-item" data-route="dashboard">Tableau de bord</a>
         <a href="#dispatch" class="nav-item" data-route="dispatch">Planning Dispatch</a>
         <a href="#comms" class="nav-item" data-route="comms">Salons Internes</a>
-        <a href="#intranet" class="nav-item" data-route="intranet">Intranet Privé (1-à-1)</a>
+        <a href="#intranet" class="nav-item" data-route="intranet">
+          Intranet Privé (1-à-1)
+          <span id="dm-unread-dot" class="badge-pill red hidden" style="margin-left:auto; padding:1px 6px; font-size:0.65rem;">NEW</span>
+        </a>
 
-        <div class="nav-section-title">Bases de données</div>
+        <div class="nav-section-title">Bases de données & Enquêtes</div>
         <a href="#citizens" class="nav-item" data-route="citizens">Citoyens & Casier</a>
         <a href="#registry" class="nav-item" data-route="registry">Armes & Véhicules</a>
         <a href="#reports" class="nav-item" data-route="reports">Rapports & Code Pénal</a>
         <a href="#evidence" class="nav-item" data-route="evidence">Dossiers Preuves</a>
+        <a href="#complaints" class="nav-item" data-route="complaints">Plaintes & Mains Courantes</a>
+        <a href="#seizures" class="nav-item" data-route="seizures">Scellés & Saisies</a>
+        <a href="#gangs" class="nav-item" data-route="gangs">Dossiers Gangs</a>
 
         <div class="nav-section-title">Département</div>
-        <a href="#manual" class="nav-item" data-route="manual">Manuel LSPD</a>
+        <a href="#manual" class="nav-item" data-route="manual">Manuel LSPD / LSSD</a>
         <a href="#admin" class="nav-item admin-link hidden" id="nav-admin" data-route="admin">
           Direction & Super-Admin
         </a>
@@ -65,7 +71,9 @@
       <header class="topbar">
         <div class="topbar-title" id="topbar-title">Tableau de bord</div>
         <div class="topbar-meta">
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-switch-dept" title="Basculer entre LSPD et Sheriff (LSSD)">Basculer LSPD / LSSD</button>
           <span id="officer-callsign-top">Indicatif : --</span>
+          <span class="clock-pill" id="live-date">--/--/----</span>
           <span class="clock-pill" id="live-clock">--:--:--</span>
         </div>
       </header>
@@ -75,13 +83,23 @@
   </div>
 
   <script type="module">
+    import { db } from "./js/config/firebase.js";
     import { requireAuthLive, logoutOfficer, updateOfficerStatus } from "./js/core/auth.js";
-    import { getRankById, isHighAdmin, canAccessTab, RADIO_STATUSES, DEPARTMENTS } from "./js/config/ranks.js";
+    import { getRankById, isHighAdmin, canAccessTab, RADIO_STATUSES, DEPARTMENTS, LSSD_RANKS, CERTIFICATIONS } from "./js/config/ranks.js";
     import { updateRouterState } from "./js/core/router.js";
     import { showToast, escapeHtml } from "./js/core/utils.js";
+    import { playAlertSound } from "./js/core/audit.js";
+    import { collection, doc, updateDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
     const updateClock = () => {
-      document.getElementById("live-clock").textContent = new Date().toLocaleTimeString("fr-FR");
+      const now = new Date();
+      document.getElementById("live-date").textContent = now.toLocaleDateString("fr-FR", {
+        weekday: "short",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+      });
+      document.getElementById("live-clock").textContent = now.toLocaleTimeString("fr-FR");
     };
     updateClock();
     setInterval(updateClock, 1000);
@@ -92,14 +110,19 @@
     ).join("");
 
     let currentUid = null;
+    let currentDept = "LSPD";
     let listenersBound = false;
+    let notifListenersBound = false;
 
     requireAuthLive((user, profile, permMatrix, rolesList, ranksList) => {
       currentUid = user.uid;
-      const rank = getRankById(profile.rankId, ranksList);
+      currentDept = profile.department || "LSPD";
+
+      const effectiveRanks = currentDept === "LSSD" ? LSSD_RANKS : ranksList;
+      const rank = getRankById(profile.rankId, effectiveRanks);
 
       // Thème dynamique LSPD / LSSD
-      const dept = DEPARTMENTS[profile.department] || DEPARTMENTS.LSPD;
+      const dept = DEPARTMENTS[currentDept] || DEPARTMENTS.LSPD;
       document.getElementById("theme-stylesheet").href = dept.themeFile;
       document.getElementById("dept-title").textContent = `${dept.shortName} MDT`;
 
@@ -108,25 +131,34 @@
       document.getElementById("officer-badge").textContent = `#${profile.badgeNumber}`;
       document.getElementById("officer-rank").textContent = `${rank.label} (${rank.badge})`;
       document.getElementById("officer-callsign-top").textContent = `Indicatif : ${profile.callsign || "--"}`;
-      statusSelect.value = profile.status || "10-7";
+      statusSelect.value = profile.status || "10-10";
 
-      // Badges de rôles spéciaux
+      // Badges de rôles spéciaux + certifications
       const rolesWrap = document.getElementById("officer-roles");
-      rolesWrap.innerHTML = (profile.roles || []).map((rId) => {
+      const rHtml = (profile.roles || []).map((rId) => {
         const rObj = rolesList.find((x) => x.id === rId);
         return rObj ? `<span class="role-chip" style="color:${rObj.color}; border-color:${rObj.color}55;">${escapeHtml(rObj.label)}</span>` : "";
       }).join("");
+      const cHtml = (profile.certifications || []).map((cId) => {
+        const cObj = CERTIFICATIONS.find((x) => x.id === cId);
+        return cObj ? `<span class="role-chip" style="color:${cObj.color}; border-color:${cObj.color}44;">✓ ${escapeHtml(cObj.label)}</span>` : "";
+      }).join("");
+      rolesWrap.innerHTML = rHtml + cHtml;
 
-      // Indicateur Mode Fantôme
       document.getElementById("ghost-indicator").classList.toggle("hidden", !profile.hiddenFromDispatch);
 
-      // Visibilité dynamique des onglets selon grade + rôles
+      // Bouton switch rapide LSPD <-> LSSD pour les Super-Admins
+      const switchBtn = document.getElementById("btn-switch-dept");
+      switchBtn.classList.toggle("hidden", !isHighAdmin(profile));
+      switchBtn.textContent = currentDept === "LSPD" ? "Passer en Sheriff (LSSD)" : "Passer en LSPD";
+
+      // Visibilité dynamique des onglets
       document.querySelectorAll(".nav-item[data-route]").forEach((el) => {
         const route = el.dataset.route;
         if (route === "admin") {
           el.classList.toggle("hidden", !isHighAdmin(profile));
         } else {
-          el.classList.toggle("hidden", !canAccessTab(profile, route, permMatrix, rolesList, ranksList));
+          el.classList.toggle("hidden", !canAccessTab(profile, route, permMatrix, rolesList, effectiveRanks));
         }
       });
 
@@ -141,12 +173,40 @@
           }
         });
 
+        switchBtn.addEventListener("click", async () => {
+          const nextDept = currentDept === "LSPD" ? "LSSD" : "LSPD";
+          await updateDoc(doc(db, "officers", currentUid), { department: nextDept });
+          showToast(`Département basculé sur ${nextDept}`, "success");
+        });
+
         document.getElementById("btn-logout").addEventListener("click", () => {
           logoutOfficer(currentUid);
         });
       }
 
-      updateRouterState(profile, permMatrix, rolesList, ranksList);
+      // Listeners globaux : Son Code 99 + Badge DM non-lu
+      if (!notifListenersBound) {
+        notifListenersBound = true;
+        let firstCode99Load = true;
+        onSnapshot(query(collection(db, "officers"), where("status", "==", "Code 99")), (snap) => {
+          if (firstCode99Load) { firstCode99Load = false; return; }
+          if (!snap.empty) {
+            showToast("⚠️ ALERTE CODE 99 — Officier à terre !", "error");
+          }
+        });
+
+        let firstDmLoad = true;
+        onSnapshot(query(collection(db, "dm_threads"), where("participants", "array-contains", user.uid)), (snap) => {
+          if (firstDmLoad) { firstDmLoad = false; return; }
+          if (window.location.hash !== "#intranet") {
+            document.getElementById("dm-unread-dot")?.classList.remove("hidden");
+            playAlertSound("dm");
+            showToast("Nouveau message privé dans l'Intranet (1-à-1).", "info");
+          }
+        });
+      }
+
+      updateRouterState(profile, permMatrix, rolesList, effectiveRanks);
     });
   </script>
 </body>

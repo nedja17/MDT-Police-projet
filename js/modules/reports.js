@@ -2,6 +2,7 @@
 import { db } from "../config/firebase.js";
 import { PENAL_CODE, hasActionPermission } from "../config/ranks.js";
 import { escapeHtml, formatDate, showToast } from "../core/utils.js";
+import { logAudit, printOfficialDocument } from "../core/audit.js";
 import {
   collection,
   addDoc,
@@ -158,8 +159,10 @@ export async function renderReports(container, ctx) {
       return;
     }
 
+    const repMap = {};
     const rows = [];
     snap.forEach((d) => {
+      repMap[d.id] = d.data();
       const r = d.data();
       rows.push(`
         <tr>
@@ -176,7 +179,7 @@ export async function renderReports(container, ctx) {
           </td>
           <td style="font-size:0.8rem;">${escapeHtml(r.authorName || "")}</td>
           <td>
-            ${canDelete ? `<button class="btn btn-danger btn-sm btn-del-rep" data-id="${d.id}">Suppr.</button>` : "—"}
+            <div class="action-group"><button class="btn btn-secondary btn-sm btn-print-rep" data-id="${d.id}">PDF</button>${canDelete ? `<button class="btn btn-danger btn-sm btn-del-rep" data-id="${d.id}">Suppr.</button>` : ""}</div>
           </td>
         </tr>
       `);
@@ -184,10 +187,35 @@ export async function renderReports(container, ctx) {
 
     tbody.innerHTML = rows.join("");
 
+    tbody.querySelectorAll(".btn-print-rep").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = repMap[btn.dataset.id];
+        if (!r) return;
+        const body = `
+          <div class="section">
+            <h2>Détails du Rapport</h2>
+            <div class="grid">
+              <div><strong>Titre :</strong> ${escapeHtml(r.title)}</div>
+              <div><strong>Suspect :</strong> ${escapeHtml(r.suspectName || "—")}</div>
+              <div><strong>Amende totale :</strong> $${r.totalFine || 0}</div>
+              <div><strong>Peine de prison :</strong> ${r.totalJail || 0} mois</div>
+              <div><strong>Officiers :</strong> ${escapeHtml(r.officersInvolved || "—")}</div>
+              <div><strong>Rédacteur :</strong> ${escapeHtml(r.authorName || "—")}</div>
+            </div>
+          </div>
+          <div class="section"><h2>Chefs d'accusation</h2><div class="box">${(r.charges || []).join("\n") || "Aucune charge"}</div></div>
+          <div class="section"><h2>Saisies</h2><div class="box">${escapeHtml(r.seized || "Aucune saisie")}</div></div>
+          <div class="section"><h2>Récit des Faits</h2><div class="box">${escapeHtml(r.body || "")}</div></div>
+        `;
+        printOfficialDocument(`RAPPORT D'INTERVENTION — ${escapeHtml(r.title)}`, body);
+      });
+    });
+
     tbody.querySelectorAll(".btn-del-rep").forEach((btn) => {
       btn.addEventListener("click", async () => {
         if (!confirm("Supprimer ce rapport ?")) return;
         await deleteDoc(doc(db, "reports", btn.dataset.id));
+        logAudit(ctx.officer, "Rapport supprimé", btn.dataset.id);
         showToast("Rapport supprimé.", "success");
       });
     });

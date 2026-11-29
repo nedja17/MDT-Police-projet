@@ -113,6 +113,16 @@ export async function populateRealisticDatabase(onStatus) {
 
     allPoliceList.push({ badge, fn, ln, callsign, rankId, roles });
 
+    const rObjTmp = LSPD_RANKS.find((r) => r.id === rankId) || LSPD_RANKS[0];
+    const lvlTmp = rObjTmp.level;
+    const certs = ["ppa"];
+    if (lvlTmp >= 2) certs.push("cevital");
+    if (lvlTmp >= 3 && (roles.includes("swat") || i % 2 === 0)) certs.push("shotgun");
+    if (lvlTmp >= 6) certs.push("mp5");
+    if (lvlTmp >= 7) certs.push("m4");
+    if (roles.includes("traffic")) certs.push("interceptor");
+    if (roles.includes("swat")) certs.push("medic");
+
     ops.push({
       ref: doc(db, "officers", uid),
       data: {
@@ -121,9 +131,10 @@ export async function populateRealisticDatabase(onStatus) {
         firstName: fn,
         lastName: ln,
         callsign,
-        department: "LSPD",
+        department: i >= 30 ? "LSSD" : "LSPD",
         rankId,
         roles,
+        certifications: certs,
         isAdmin: false,
         hiddenFromDispatch: false,
         suspended: false,
@@ -498,7 +509,10 @@ export async function populateRealisticDatabase(onStatus) {
     { ch: "sergeant-plus", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Point superviseurs : quels Rookies sont prêts pour passer Police Officer I cette semaine ?" },
     { ch: "sergeant-plus", id: "m2", authorName: "Elena Reyes", authorBadge: "201", authorRank: "SGT", text: "Noah Brooks (#401) maîtrise bien ses codes radio et le CEVITAL. Encore 2 patrouilles encadrées et c'est bon pour moi." },
     { ch: "enquetes-cid", id: "m1", authorName: "Elena Reyes", authorBadge: "201", authorRank: "SGT", text: "J'ai ouvert le dossier preuve pour le braquage Pacific Standard + Vangelico. Merci de centraliser toutes les plaques suspectes dessus." },
-    { ch: "swat-tactical", id: "m1", authorName: "Lucas Mercer", authorBadge: "301", authorRank: "PO-II", text: "Équipement SWAT vérifié à l'armurerie : M4A1 et MP5 prêts, Fourgon Riot opérationnel." }
+    { ch: "swat-tactical", id: "m1", authorName: "Lucas Mercer", authorBadge: "301", authorRank: "PO-II", text: "Équipement SWAT vérifié à l'armurerie : M4A1 et MP5 prêts, Fourgon Riot opérationnel." },
+    { ch: "sheriff-lssd", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Coordination LSPD / LSSD : n'hésitez pas à prévenir sur ce canal en cas de poursuite qui remonte sur Sandy Shores ou Paleto Bay." },
+    { ch: "command-staff", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Rappel Command Staff : les dotations M4A1 sont désormais enregistrées pour tous les Lieutenants et +. Merci de vérifier vos numéros de série dans le registre." },
+    { ch: "direction-chief", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Le journal d'audit est actif. Toutes les clôtures de dossiers et saisies en scellés sont tracées automatiquement." }
   ];
 
   for (const m of channelMsgs) {
@@ -513,6 +527,68 @@ export async function populateRealisticDatabase(onStatus) {
         createdAt: serverTimestamp()
       }
     });
+  }
+
+
+  // 9. PLAINTES, SCELLÉS, GANGS & JOURNAL D'AUDIT (v4.1 — Base vivante)
+  const sampleComplaints = [
+    { id: "cmp_01", type: "Plainte", victim: "Chloe Carter", phone: "555-3412", suspect: "Contre X", subject: "Vol de véhicule devant le Benny's", body: "Ma Sultan RS bleue a été volée pendant que j'étais à l'intérieur du garage. Deux individus cagoulés sont partis vers l'autoroute.", status: "Enquête ouverte", officer: "Lucas Mercer (#301)" },
+    { id: "cmp_02", type: "Main courante", victim: "Daniel Hayes", phone: "555-8821", suspect: "Individu masqué", subject: "Rôdeur autour de l'entrepôt", body: "Un individu en moto Sanchez noire observe les livraisons depuis 2 jours vers 22h.", status: "En attente", officer: "Noah Brooks (#401)" },
+    { id: "cmp_03", type: "Plainte", victim: "Sarah Bennett", phone: "555-4190", suspect: "Homme veste jaune", subject: "Agression et vol de sac (10-82)", body: "Arrachage de sac à main devant la banque Fleeca de Del Perro. Téléphone et $800 dérobés.", status: "Enquête ouverte", officer: "Elena Reyes (#201)" },
+    { id: "cmp_04", type: "Plainte", victim: "Owen Foster", phone: "555-7743", suspect: "Contre X", subject: "Cambriolage villa Vinewood Hills (10-37)", body: "Porte arrière forcée entre 14h et 18h. Coffre-fort ouvert, montres et bijoux disparus.", status: "Enquête ouverte", officer: "Elena Reyes (#201)" },
+    { id: "cmp_05", type: "Témoignage", victim: "Maya Sullivan", phone: "555-6201", suspect: "2 hommes en Buffalo noire", subject: "Tirs entendus ruelle Mirror Park", body: "J'ai vu deux hommes sortir d'une Buffalo noire et tirer en l'air avant de fuir vers l'Est.", status: "En attente", officer: "Lucas Mercer (#301)" },
+    { id: "cmp_06", type: "Main courante", victim: "Julian Cole", phone: "555-9034", suspect: "Voisin (apt 4B)", subject: "Menaces verbales répétées", body: "Dispute de voisinage qui dégénère, menaces proférées sur le parking de la résidence.", status: "Classée", officer: "Noah Brooks (#401)" },
+    { id: "cmp_07", type: "Plainte", victim: "Emma Walker", phone: "555-5128", suspect: "Conducteur Kuruma grise", subject: "Délit de fuite après accident (10-57)", body: "Mon véhicule a été percuté au feu rouge d'Alta Street. Le conducteur ne s'est pas arrêté.", status: "En attente", officer: "Lucas Mercer (#301)" },
+    { id: "cmp_08", type: "Plainte", victim: "Gérant 24/7 Innocence", phone: "555-1189", suspect: "2 individus cagoulés", subject: "Dégradations & braquage caisse (10-40)", body: "Vitrine brisée et caisse vidée sous menace d'arme de poing. Caméras remises aux enquêteurs.", status: "Classée", officer: "Elena Reyes (#201)" },
+    { id: "cmp_09", type: "Témoignage", victim: "Liam Reed", phone: "555-3309", suspect: "Groupe en tenue violette", subject: "Vente de stupéfiants (10-60) Davis", body: "Allées et venues incessantes sur le parking du Mega Mall tous les soirs après 21h.", status: "Enquête ouverte", officer: "Elena Reyes (#201)" },
+    { id: "cmp_10", type: "Plainte", victim: "Camille Moreau", phone: "555-6654", suspect: "Contre X", subject: "Escroquerie vente véhicule", body: "Acompte de $15,000 versé pour une Comet S2 jamais livrée, le vendeur a coupé son téléphone.", status: "En attente", officer: "Lucas Mercer (#301)" },
+    { id: "cmp_11", type: "Main courante", victim: "Victor Delgado", phone: "555-2941", suspect: "Contre X", subject: "Perte de papiers & permis", body: "Portefeuille perdu sur la plage de Vespucci contenant carte d'identité et permis de conduire.", status: "Classée", officer: "Noah Brooks (#401)" },
+    { id: "cmp_12", type: "Plainte", victim: "Claire Price", phone: "555-8472", suspect: "Motard blouson cuir", subject: "Intimidation devant commerce", body: "Demande d'argent contre 'protection' du salon de coiffure sur Hawick Ave.", status: "Enquête ouverte", officer: "Elena Reyes (#201)" }
+  ];
+  for (const c of sampleComplaints) {
+    ops.push({ ref: doc(db, "complaints", c.id), data: { ...c, createdAt: serverTimestamp() } });
+  }
+
+  const sampleSeizures = [
+    { id: "sz_01", code: "SC-44810", category: "Stupéfiants", item: "Pochons de cocaïne pure", qty: "12 kg", suspect: "Interception Go-Fast Est", status: "En scellé", depositedBy: "Lucas Mercer (#301)" },
+    { id: "sz_02", code: "SC-44811", category: "Arme illégale", item: "Pistolet 9mm (Numéro limé)", qty: "2x", suspect: "Braquage 24/7 Innocence", status: "En scellé", depositedBy: "Elena Reyes (#201)" },
+    { id: "sz_03", code: "SC-44812", category: "Argent sale", item: "Liasse billets marqués", qty: "$45,000", suspect: "Dossier Pacific Standard", status: "En scellé", depositedBy: "Marcus Vance (#100)" },
+    { id: "sz_04", code: "SC-44813", category: "Stupéfiants", item: "Résine de cannabis", qty: "350 g", suspect: "Contrôle Grove Street", status: "Détruit", depositedBy: "Lucas Mercer (#301)" },
+    { id: "sz_05", code: "SC-44814", category: "Arme illégale", item: "AK-47 + 3 chargeurs", qty: "1x", suspect: "Fusillade South Side", status: "En scellé", depositedBy: "Elena Reyes (#201)" },
+    { id: "sz_06", code: "SC-44815", category: "Téléphone / Électronique", item: "Téléphone crypté (Burner)", qty: "3x", suspect: "Enquête Vangelico", status: "En scellé", depositedBy: "Elena Reyes (#201)" },
+    { id: "sz_07", code: "SC-44816", category: "Autre objet", item: "Kit de crochetage & perceuse thermique", qty: "2 kits", suspect: "Tentative ATM Vinewood", status: "En scellé", depositedBy: "Lucas Mercer (#301)" },
+    { id: "sz_08", code: "SC-44817", category: "Argent sale", item: "Enveloppes cash non déclaré", qty: "$18,200", suspect: "Trafic Rancho", status: "En scellé", depositedBy: "Elena Reyes (#201)" },
+    { id: "sz_09", code: "SC-44818", category: "Arme illégale", item: "Micro-SMG", qty: "1x", suspect: "Refus d'obtempérer Del Perro", status: "En scellé", depositedBy: "Lucas Mercer (#301)" },
+    { id: "sz_10", code: "SC-44819", category: "Stupéfiants", item: "Sachets de méthamphétamine", qty: "180 g", suspect: "Patrouille Sandy Shores", status: "Détruit", depositedBy: "Marcus Vance (#100)" },
+    { id: "sz_11", code: "SC-44820", category: "Téléphone / Électronique", item: "Brouilleur d'ondes radio", qty: "1x", suspect: "Braquage Galerie d'Art", status: "En scellé", depositedBy: "Elena Reyes (#201)" },
+    { id: "sz_12", code: "SC-44821", category: "Autre objet", item: "Fausses plaques d'immatriculation", qty: "4 jeux", suspect: "Atelier clandestin La Mesa", status: "En scellé", depositedBy: "Lucas Mercer (#301)" }
+  ];
+  for (const s of sampleSeizures) {
+    ops.push({ ref: doc(db, "seizures", s.id), data: { ...s, createdAt: serverTimestamp() } });
+  }
+
+  const sampleGangs = [
+    { id: "gang_ballas", name: "Ballas", color: "Violet", territory: "Grove Street / Davis", threat: "Élevé", members: "Individus identifiés en tenue violette. Trafic de stupéfiants actif autour du cul-de-sac et du Mega Mall.", vehicles: "Lowriders violets, Sultan RS, Kuruma", photoUrl: makeSvgEvidence("DOSSIER GANG — BALLAS", "SECTEUR DAVIS / GROVE ST", "#a855f7") },
+    { id: "gang_vagos", name: "Los Santos Vagos", color: "Jaune", territory: "Rancho / Jamestown St", threat: "Élevé", members: "Activités de braquages supérettes, vols de véhicules et revente d'armes légères.", vehicles: "Motos Sanchez, Buccaneer jaune, Elegy", photoUrl: makeSvgEvidence("DOSSIER GANG — VAGOS", "SECTEUR RANCHO / JAMESTOWN", "#eab308") },
+    { id: "gang_families", name: "The Families", color: "Vert", territory: "Chamberlain Hills / Forum Dr", threat: "Modéré", members: "Rivalité forte avec les Ballas. Contrôles fréquents dans le secteur Forum Drive.", vehicles: "Véhicules verts, Bati 801, Chino", photoUrl: makeSvgEvidence("DOSSIER GANG — FAMILIES", "CHAMBERLAIN HILLS", "#10b981") },
+    { id: "gang_marabunta", name: "Marabunta Grande", color: "Bleu clair", territory: "El Burro Heights / Fudge Lane", threat: "Élevé", members: "Groupe très mobile sur l'Est de Los Santos, impliqué dans des cambriolages et vols armés.", vehicles: "Rebel, Sanchez bleues, Burrito", photoUrl: makeSvgEvidence("DOSSIER GANG — MARABUNTA", "EL BURRO HEIGHTS", "#38bdf8") },
+    { id: "gang_lost", name: "The Lost MC", color: "Noir / Cuir", territory: "Stab City / East Vinewood", threat: "Critique", members: "Club de motards armé. Soupçonné de trafic d'armes lourdes (AK-47) et production de meth au Nord.", vehicles: "Motos Hexer, Daemon, Slamvan", photoUrl: makeSvgEvidence("DOSSIER — THE LOST MC", "MENACE CRITIQUE • ARMES LOURDES", "#ef4444") }
+  ];
+  for (const g of sampleGangs) {
+    ops.push({ ref: doc(db, "gangs", g.id), data: { ...g, createdBy: "#201", createdAt: serverTimestamp() } });
+  }
+
+  const sampleAuditLogs = [
+    { id: "aud_01", actorName: "Marcus Vance", actorBadge: "100", department: "LSPD", action: "Dotation Armurerie", target: "Effectif LSPD (40 agents)", details: "PPA validé pour tous, Pompe (PO-II+), MP5 (SGT+), M4A1 (LT+)" },
+    { id: "aud_02", actorName: "Elena Reyes",  actorBadge: "201", department: "LSPD", action: "Dossier Preuve ouvert", target: "Braquage Pacific Standard Bank", details: "5 suspects, 3 otages, 2 photos scellées" },
+    { id: "aud_03", actorName: "Lucas Mercer", actorBadge: "301", department: "LSPD", action: "Scellé déposé", target: "SC-44810", details: "12 kg Pochons de cocaïne pure" },
+    { id: "aud_04", actorName: "Marcus Vance", actorBadge: "100", department: "LSPD", action: "Dossier Preuve clôturé", target: "Interception Go-Fast Autoroute Est", details: "Verrouillé après jugement" },
+    { id: "aud_05", actorName: "Elena Reyes",  actorBadge: "201", department: "LSPD", action: "Plainte enregistrée", target: "Cambriolage villa Vinewood Hills (10-37)", details: "Plaignant : Owen Foster" },
+    { id: "aud_06", actorName: "Elena Reyes",  actorBadge: "201", department: "LSPD", action: "Dossier Gang créé", target: "The Lost MC", details: "Niveau de menace : Critique" },
+    { id: "aud_07", actorName: "Marcus Vance", actorBadge: "100", department: "LSPD", action: "Planning Dispatch publié", target: "Semaine complète (Lun-Dim)", details: "Watch Commanders & équipages assignés" }
+  ];
+  for (const a of sampleAuditLogs) {
+    ops.push({ ref: doc(db, "audit_logs", a.id), data: { ...a, actorUid: `seed_${a.actorBadge}`, createdAt: serverTimestamp() } });
   }
 
   log(`Envoi de ${ops.length} enregistrements vers Firebase...`);

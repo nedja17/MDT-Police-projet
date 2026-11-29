@@ -71,6 +71,7 @@ export async function registerOfficer({ badgeNumber, firstName, lastName, callsi
     department: "LSPD",
     rankId: isFirst ? "chief" : "rookie",
     roles: [],
+    certifications: isFirst ? ["ppa", "cevital", "shotgun", "mp5", "m4"] : ["ppa"],
     isAdmin: isFirst,
     hiddenFromDispatch: isFirst,
     suspended: false,
@@ -93,7 +94,7 @@ export async function registerOfficer({ badgeNumber, firstName, lastName, callsi
  */
 export async function createOfficerAsAdmin({
   badgeNumber, firstName, lastName, callsign, password,
-  rankId = "rookie", department = "LSPD", roles = [],
+  rankId = "rookie", department = "LSPD", roles = [], certifications = ["ppa"],
   isAdmin = false, hiddenFromDispatch = false
 }) {
   const cleanBadge = badgeNumber.trim();
@@ -112,6 +113,7 @@ export async function createOfficerAsAdmin({
     department,
     rankId,
     roles,
+    certifications,
     isAdmin,
     hiddenFromDispatch,
     suspended: false,

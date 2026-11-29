@@ -2,6 +2,7 @@
 import { db } from "../config/firebase.js";
 import { hasActionPermission, getRankLevel } from "../config/ranks.js";
 import { escapeHtml, formatDate, showToast, createImagePasteZone } from "../core/utils.js";
+import { logAudit, printOfficialDocument } from "../core/audit.js";
 import {
   collection,
   addDoc,
@@ -276,6 +277,7 @@ function showCaseDetail(c, ctx, canDelete, canReopen) {
           ${isClosed ? `<span class="badge-pill gray">DOSSIER CLÔTURÉ</span>` : `<span class="badge-pill gold">EN COURS</span>`}
         </div>
         <div class="action-group">
+          <button class="btn btn-secondary btn-sm" id="btn-print-case">Imprimer / PDF</button>
           ${!isClosed
             ? `<button class="btn btn-success btn-sm" id="btn-close-case">Clôturer le dossier</button>`
             : (canReopen ? `<button class="btn btn-warning btn-sm" id="btn-reopen-case">Rouvrir le dossier</button>` : "")}
@@ -352,6 +354,30 @@ function showCaseDetail(c, ctx, canDelete, canReopen) {
     </div>
   `;
 
+  document.getElementById("btn-print-case").addEventListener("click", () => {
+    const imgsHtml = images.length
+      ? `<div class="section"><h2>Preuves Photographiques (${images.length})</h2><div class="gallery">${images.map((im) => `<div><img src="${escapeHtml(im.src)}" /><div class="caption">${escapeHtml(im.caption)} (${escapeHtml(im.addedBy || "")})</div></div>`).join("")}</div></div>`
+      : "";
+    const body = `
+      <div class="section">
+        <h2>Informations Générales</h2>
+        <div class="grid">
+          <div><strong>Affaire :</strong> ${escapeHtml(c.title)}</div>
+          <div><strong>Type :</strong> ${escapeHtml(c.type)}</div>
+          <div><strong>Lieu :</strong> ${escapeHtml(c.location || "—")}</div>
+          <div><strong>Statut :</strong> ${isClosed ? "CLÔTURÉ" : "EN COURS"}</div>
+          <div><strong>Suspects :</strong> ${c.suspectCount ?? 0}</div>
+          <div><strong>Otages :</strong> ${c.hasHostages ? "OUI (" + (c.hostageCount || 1) + ")" : "NON"}</div>
+          <div><strong>Ouvert par :</strong> ${escapeHtml(c.createdBy || "—")}</div>
+          ${isClosed ? `<div><strong>Clôturé par :</strong> ${escapeHtml(c.closedBy || "—")}</div>` : ""}
+        </div>
+      </div>
+      <div class="section"><h2>Résumé des Faits</h2><div class="box">${escapeHtml(c.summary || "")}</div></div>
+      ${imgsHtml}
+    `;
+    printOfficialDocument(`DOSSIER DE PREUVES — ${escapeHtml(c.title)}`, body);
+  });
+
   if (!isClosed) {
     document.getElementById("btn-close-case").addEventListener("click", async () => {
       if (!confirm("Clôturer définitivement ce dossier de preuves ?")) return;
@@ -360,6 +386,7 @@ function showCaseDetail(c, ctx, canDelete, canReopen) {
         closedBy: `${ctx.officer.firstName} ${ctx.officer.lastName} (#${ctx.officer.badgeNumber})`,
         closedAt: serverTimestamp()
       });
+      logAudit(ctx.officer, "Dossier Preuve clôturé", c.title);
       showToast("Dossier clôturé et verrouillé.", "success");
     });
 
@@ -406,6 +433,7 @@ function showCaseDetail(c, ctx, canDelete, canReopen) {
       await deleteDoc(doc(db, "evidence_cases", c.id));
       selectedCaseId = null;
       area.innerHTML = `<div class="panel"><div class="panel-body" style="text-align:center; padding:40px; color:var(--text-secondary);">Dossier supprimé.</div></div>`;
+      logAudit(ctx.officer, "Dossier Preuve supprimé", c.title);
       showToast("Dossier supprimé.", "success");
     });
   }

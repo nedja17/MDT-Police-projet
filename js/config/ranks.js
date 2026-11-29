@@ -30,10 +30,35 @@ export const LSPD_RANKS = [
   { id: "chief",        label: "Chief of Police",      level: 10, badge: "COP"    }
 ];
 
+// Certifications / Formations validées par officier
+export const CERTIFICATIONS = [
+  { id: "ppa",         label: "PPA",          color: "#38bdf8" },
+  { id: "cevital",     label: "CEVITAL",      color: "#10b981" },
+  { id: "shotgun",     label: "Fusil Pompe",  color: "#f59e0b" },
+  { id: "mp5",         label: "MP5",          color: "#fb923c" },
+  { id: "m4",          label: "M4A1",         color: "#ef4444" },
+  { id: "interceptor", label: "Interceptor",  color: "#a855f7" },
+  { id: "medic",       label: "Médic Combat", color: "#ec4899" },
+  { id: "air1",        label: "Pilote Air-1", color: "#06b6d4" }
+];
+
+export const LSSD_RANKS = [
+  { id: "rookie",       label: "Cadet Sheriff",    level: 1,  badge: "CDT"   },
+  { id: "officer_1",    label: "Deputy I",         level: 2,  badge: "DEP-I" },
+  { id: "officer_2",    label: "Deputy II",        level: 3,  badge: "DEP-II"},
+  { id: "officer_3",    label: "Senior Deputy",    level: 4,  badge: "S-DEP" },
+  { id: "slo",          label: "Corporal",         level: 5,  badge: "CPL"   },
+  { id: "sergeant",     label: "Sergeant LSSD",    level: 6,  badge: "SGT"   },
+  { id: "lieutenant",   label: "Lieutenant LSSD",  level: 7,  badge: "LT"    },
+  { id: "captain",      label: "Captain LSSD",     level: 8,  badge: "CPT"   },
+  { id: "deputy_chief", label: "Undersheriff",     level: 9,  badge: "U-SHF" },
+  { id: "chief",        label: "Sheriff",          level: 10, badge: "SHF"   }
+];
+
 // Rôles / Divisions attribuables par le Chief / Super-Admin
 export const DEFAULT_ROLES = [
   { id: "swat",      label: "SWAT / Metro",        color: "#ef4444", bonusTabs: ["registry", "reports"], bonusActions: ["warrants"] },
-  { id: "detective", label: "Detective / Enquêtes",color: "#f59e0b", bonusTabs: ["citizens", "registry", "reports"], bonusActions: ["warrants"] },
+  { id: "detective", label: "Detective / Enquêtes",color: "#f59e0b", bonusTabs: ["citizens", "registry", "reports", "gangs"], bonusActions: ["warrants"] },
   { id: "fto",       label: "FTO / Formateur",     color: "#10b981", bonusTabs: ["manual", "reports"], bonusActions: ["editManual"] },
   { id: "traffic",   label: "Traffic / Moto",      color: "#38bdf8", bonusTabs: ["registry"], bonusActions: [] },
   { id: "k9",        label: "Unité K9",            color: "#a855f7", bonusTabs: [], bonusActions: [] },
@@ -46,6 +71,9 @@ export const MDT_TABS = [
   { id: "comms",     label: "Salons Internes" },
   { id: "intranet",  label: "Intranet Privé (1-à-1)" },
   { id: "evidence",  label: "Dossiers Preuves" },
+  { id: "complaints",label: "Plaintes & Mains Courantes" },
+  { id: "seizures",  label: "Scellés & Saisies" },
+  { id: "gangs",     label: "Dossiers Gangs" },
   { id: "citizens",  label: "Citoyens & Casier" },
   { id: "registry",  label: "Armes & Véhicules" },
   { id: "reports",   label: "Rapports & Code Pénal" },
@@ -61,43 +89,43 @@ export const MDT_ACTIONS = [
 
 export const DEFAULT_PERMISSIONS = {
   rookie: {
-    tabs:    { dashboard: true, dispatch: false, comms: true, intranet: true, evidence: true, citizens: true, registry: false, reports: false, manual: true },
+    tabs:    { dashboard: true, dispatch: false, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: false, reports: false, manual: true },
     actions: { warrants: false, deleteRecords: false, editManual: false, manageChannels: false }
   },
   officer_1: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: false, deleteRecords: false, editManual: false, manageChannels: false }
   },
   officer_2: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: false, editManual: false, manageChannels: false }
   },
   officer_3: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: false, editManual: false, manageChannels: false }
   },
   slo: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: false, editManual: false, manageChannels: false }
   },
   sergeant: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: false }
   },
   lieutenant: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   },
   captain: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   },
   deputy_chief: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   },
   chief: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: true, reports: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   }
 };
@@ -136,7 +164,8 @@ export const DEFAULT_CHANNELS = [
   { id: "swat-tactical",   name: "swat-tactique",      desc: "Opérations spéciales (SWAT ou LT+)",        minLevel: 7,  requiredRole: "swat" },
   { id: "sergeant-plus",   name: "sergeant-et-plus",   desc: "Coordination superviseurs (Sergeant+)",     minLevel: 6,  requiredRole: "" },
   { id: "command-staff",   name: "command-staff",      desc: "Haut Commandement (Lieutenant+)",           minLevel: 7,  requiredRole: "" },
-  { id: "direction-chief", name: "direction-chief",    desc: "Direction LSPD (Deputy Chief & Chief)",     minLevel: 9,  requiredRole: "" }
+  { id: "sheriff-lssd",    name: "sheriff-lssd",       desc: "Coordination Sheriff's Department (LSSD)",  minLevel: 1,  requiredRole: "" },
+  { id: "direction-chief", name: "direction-chief",    desc: "Direction LSPD/LSSD (Deputy Chief & Chief)",minLevel: 9,  requiredRole: "" }
 ];
 
 export const DEFAULT_MANUAL_SECTIONS = [
