@@ -1,7 +1,7 @@
 // Module Dossiers de Preuves : Braquages, Otages, Galerie Photos & Clôture de Dossier
 import { db } from "../config/firebase.js";
 import { hasActionPermission, getRankLevel } from "../config/ranks.js";
-import { escapeHtml, formatDate, showToast } from "../core/utils.js";
+import { escapeHtml, formatDate, showToast, createImagePasteZone } from "../core/utils.js";
 import {
   collection,
   addDoc,
@@ -197,11 +197,8 @@ function showNewCaseForm(ctx, canDelete, canReopen) {
           </div>
 
           <div class="form-group">
-            <label>Première preuve photo (optionnel — fichier PC ou URL)</label>
-            <div class="form-row">
-              <input type="file" id="ev-first-file" accept="image/*" style="padding:7px;" />
-              <input type="url" id="ev-first-url" placeholder="Ou lien d'image https://..." />
-            </div>
+            <label>Première preuve photo (optionnel — Ctrl+V pour coller)</label>
+            <div id="ev-first-paste"></div>
             <input type="text" id="ev-first-caption" placeholder="Légende de la photo (ex: Caméra de surveillance entrée)" style="margin-top:8px;" />
           </div>
 
@@ -211,6 +208,7 @@ function showNewCaseForm(ctx, canDelete, canReopen) {
     </div>
   `;
 
+  const firstPasteZone = createImagePasteZone(document.getElementById("ev-first-paste"), "", "Collez votre capture de preuve avec Ctrl+V");
   const hostSel = document.getElementById("ev-has-hostages");
   const hostWrap = document.getElementById("ev-hostage-count-wrap");
   hostSel.addEventListener("change", () => {
@@ -228,15 +226,10 @@ function showNewCaseForm(ctx, canDelete, canReopen) {
       const hostageCount = hasHostages ? Number(document.getElementById("ev-hostage-count").value || 1) : 0;
 
       const images = [];
-      const fileInput = document.getElementById("ev-first-file");
-      const urlInput = document.getElementById("ev-first-url").value.trim();
+      const pastedSrc = firstPasteZone.getValue();
       const caption = document.getElementById("ev-first-caption").value.trim() || "Preuve #1";
-
-      if (fileInput.files && fileInput.files[0]) {
-        const dataUrl = await compressImageFile(fileInput.files[0]);
-        images.push({ src: dataUrl, caption, addedBy: `#${ctx.officer.badgeNumber}`, addedAt: new Date().toISOString() });
-      } else if (urlInput) {
-        images.push({ src: urlInput, caption, addedBy: `#${ctx.officer.badgeNumber}`, addedAt: new Date().toISOString() });
+      if (pastedSrc) {
+        images.push({ src: pastedSrc, caption, addedBy: `#${ctx.officer.badgeNumber}`, addedAt: new Date().toISOString() });
       }
 
       const ref = await addDoc(collection(db, "evidence_cases"), {
@@ -347,11 +340,8 @@ function showCaseDetail(c, ctx, canDelete, canReopen) {
         <!-- AJOUTER UNE PREUVE (UNIQUEMENT SI DOSSIER OUVERT) -->
         ${!isClosed ? `
           <form id="add-evidence-img-form" style="background:var(--bg-input); border:1px solid var(--border-subtle); border-radius:8px; padding:14px;">
-            <label>Ajouter une nouvelle image de preuve au dossier</label>
-            <div class="form-row" style="margin-bottom:10px;">
-              <input type="file" id="add-ev-file" accept="image/*" style="padding:7px;" />
-              <input type="url" id="add-ev-url" placeholder="Ou coller une URL d'image https://..." />
-            </div>
+            <label>Ajouter une nouvelle image de preuve (Ctrl+V)</label>
+            <div id="add-ev-paste" style="margin-bottom:10px;"></div>
             <div style="display:flex; gap:8px;">
               <input type="text" id="add-ev-caption" placeholder="Légende de la preuve (ex: Arme retrouvée, plaque véhicule...)" required />
               <button type="submit" class="btn btn-primary btn-sm" id="btn-add-img" style="white-space:nowrap;">+ Ajouter preuve</button>
@@ -373,28 +363,19 @@ function showCaseDetail(c, ctx, canDelete, canReopen) {
       showToast("Dossier clôturé et verrouillé.", "success");
     });
 
+    const addPasteZone = createImagePasteZone(document.getElementById("add-ev-paste"), "", "Faites Ctrl+V pour coller une preuve");
     document.getElementById("add-evidence-img-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = document.getElementById("btn-add-img");
-      const fileInput = document.getElementById("add-ev-file");
-      const urlVal = document.getElementById("add-ev-url").value.trim();
       const caption = document.getElementById("add-ev-caption").value.trim();
-
-      let src = "";
+      const src = addPasteZone.getValue();
+      if (!src) {
+        showToast("Faites Ctrl+V pour coller une image avant d'ajouter.", "error");
+        return;
+      }
       btn.disabled = true;
       btn.textContent = "Ajout...";
-
       try {
-        if (fileInput.files && fileInput.files[0]) {
-          src = await compressImageFile(fileInput.files[0]);
-        } else if (urlVal) {
-          src = urlVal;
-        } else {
-          showToast("Choisissez un fichier image ou collez une URL.", "error");
-          btn.disabled = false;
-          btn.textContent = "+ Ajouter preuve";
-          return;
-        }
 
         await updateDoc(doc(db, "evidence_cases", c.id), {
           images: arrayUnion({

@@ -19,7 +19,7 @@
         </div>
         <div class="brand-text">
           <h2 id="dept-title">LSPD MDT</h2>
-          <span>Terminal Intégral v2.1</span>
+          <span>Terminal Intégral v3.0</span>
         </div>
       </div>
 
@@ -37,7 +37,7 @@
       <nav class="nav-menu">
         <div class="nav-section-title">Opérations</div>
         <a href="#dashboard" class="nav-item" data-route="dashboard">Tableau de bord</a>
-        <a href="#dispatch" class="nav-item" data-route="dispatch">Dispatch & Appels 911</a>
+        <a href="#dispatch" class="nav-item" data-route="dispatch">Planning Dispatch</a>
         <a href="#comms" class="nav-item" data-route="comms">Salons Internes</a>
         <a href="#intranet" class="nav-item" data-route="intranet">Intranet Privé (1-à-1)</a>
 
@@ -94,9 +94,9 @@
     let currentUid = null;
     let listenersBound = false;
 
-    requireAuthLive((user, profile, permMatrix, rolesList) => {
+    requireAuthLive((user, profile, permMatrix, rolesList, ranksList) => {
       currentUid = user.uid;
-      const rank = getRankById(profile.rankId);
+      const rank = getRankById(profile.rankId, ranksList);
 
       // Thème dynamique LSPD / LSSD
       const dept = DEPARTMENTS[profile.department] || DEPARTMENTS.LSPD;
@@ -126,7 +126,7 @@
         if (route === "admin") {
           el.classList.toggle("hidden", !isHighAdmin(profile));
         } else {
-          el.classList.toggle("hidden", !canAccessTab(profile, route, permMatrix, rolesList));
+          el.classList.toggle("hidden", !canAccessTab(profile, route, permMatrix, rolesList, ranksList));
         }
       });
 
@@ -146,7 +146,7 @@
         });
       }
 
-      updateRouterState(profile, permMatrix, rolesList);
+      updateRouterState(profile, permMatrix, rolesList, ranksList);
     });
   </script>
 </body>

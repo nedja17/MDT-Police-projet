@@ -13,7 +13,7 @@ import { renderAdmin } from "../modules/admin.js";
 
 const ROUTE_TITLES = {
   dashboard: "Tableau de bord — Vue Opérationnelle",
-  dispatch:  "Central Dispatch & Appels 911",
+  dispatch:  "Planning Dispatch Hebdomadaire",
   comms:     "Salons Internes (Par Accréditation)",
   intranet:  "Intranet — Messagerie Privée 1-à-1",
   evidence:  "Dossiers de Preuves & Enquêtes",
@@ -24,18 +24,18 @@ const ROUTE_TITLES = {
   admin:     "Direction & Super-Admin MDT"
 };
 
-let ctx = { officer: null, permMatrix: null, roles: [] };
+let ctx = { officer: null, permMatrix: null, roles: [], ranks: [] };
 let initialized = false;
 let currentRoute = null;
 
-export function updateRouterState(officer, permMatrix, roles) {
-  ctx = { officer, permMatrix, roles };
+export function updateRouterState(officer, permMatrix, roles, ranks) {
+  ctx = { officer, permMatrix, roles, ranks };
   if (!initialized) {
     initialized = true;
     window.addEventListener("hashchange", () => navigate(true));
     navigate(true);
   } else {
-    if (currentRoute && !canAccessTab(officer, currentRoute, permMatrix, roles)) {
+    if (currentRoute && !canAccessTab(officer, currentRoute, permMatrix, roles, ranks)) {
       window.location.hash = "#dashboard";
       navigate(true);
     } else if (currentRoute === "admin") {
@@ -64,7 +64,7 @@ function navigate(force = false) {
   const hash = (window.location.hash || "#dashboard").replace("#", "");
   let route = ROUTE_TITLES[hash] ? hash : "dashboard";
 
-  if (!canAccessTab(ctx.officer, route, ctx.permMatrix, ctx.roles)) {
+  if (!canAccessTab(ctx.officer, route, ctx.permMatrix, ctx.roles, ctx.ranks)) {
     route = "dashboard";
     window.location.hash = "#dashboard";
   }

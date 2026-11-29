@@ -1,6 +1,7 @@
 // Authentification, Création de comptes par l'Admin & Synchronisation Temps Réel
 import { auth, db, getSecondaryAuth } from "../config/firebase.js";
 import {
+  LSPD_RANKS,
   DEFAULT_PERMISSIONS,
   DEFAULT_ROLES,
   DEFAULT_CHANNELS,
@@ -131,6 +132,7 @@ export async function seedDefaultMdtData() {
   await setDoc(doc(db, "settings", "permissions"), {
     matrix: DEFAULT_PERMISSIONS,
     roles: DEFAULT_ROLES,
+    ranks: LSPD_RANKS,
     updatedAt: serverTimestamp()
   }, { merge: true });
 
@@ -186,10 +188,11 @@ export function requireAuthLive(onUpdate) {
     let currentProfile = null;
     let currentMatrix = DEFAULT_PERMISSIONS;
     let currentRoles = DEFAULT_ROLES;
+    let currentRanks = LSPD_RANKS;
 
     const emit = () => {
       if (currentProfile) {
-        onUpdate(user, currentProfile, currentMatrix, currentRoles);
+        onUpdate(user, currentProfile, currentMatrix, currentRoles, currentRanks);
       }
     };
 
@@ -208,9 +211,11 @@ export function requireAuthLive(onUpdate) {
         const d = snap.data();
         currentMatrix = d.matrix || DEFAULT_PERMISSIONS;
         currentRoles = d.roles || DEFAULT_ROLES;
+        currentRanks = Array.isArray(d.ranks) && d.ranks.length ? d.ranks : LSPD_RANKS;
       } else {
         currentMatrix = DEFAULT_PERMISSIONS;
         currentRoles = DEFAULT_ROLES;
+        currentRanks = LSPD_RANKS;
       }
       emit();
     });

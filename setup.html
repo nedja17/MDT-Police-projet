@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LSPD MDT — Initialisation Automatique</title>
+  <title>LSPD MDT — Initialisation Complète v3.0</title>
   <link rel="stylesheet" href="css/theme-lspd.css" />
   <link rel="stylesheet" href="css/main.css" />
 </head>
@@ -17,8 +17,8 @@
           <path d="M12 7l1.5 3 3.3.5-2.4 2.3.6 3.2L12 14.4 9 16l.6-3.2L7.2 10.5l3.3-.5L12 7z"/>
         </svg>
       </div>
-      <h1>Initialisation Complète du MDT LSPD</h1>
-      <p>Crée en 1 clic les comptes de base (Direction, Super-Admin, Sergeant, Officer, Rookie), les salons par grade et le Manuel LSPD dans ta base Firebase.</p>
+      <h1>Initialisation Complète du MDT LSPD v3.0</h1>
+      <p>Crée en 1 clic les 5 comptes de connexion + 35 policiers, 200 citoyens, 40 casiers, 60 armes, 100 véhicules, dossiers preuves, discussions & planning dispatch de la semaine.</p>
     </div>
 
     <div id="setup-alert" class="alert-box"></div>
@@ -38,9 +38,11 @@
       </table>
     </div>
 
+    <div id="seed-progress" style="text-align:center; font-size:0.85rem; color:var(--accent-secondary); margin-bottom:16px; min-height:22px;"></div>
+
     <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
       <button type="button" class="btn btn-primary" id="btn-run-setup">
-        Lancer l'installation complète (1 clic)
+        1. Installer comptes + Peupler TOUTE la BD (1 clic)
       </button>
       <a href="index.html" class="btn btn-secondary">Aller à la page de connexion</a>
     </div>
@@ -48,16 +50,19 @@
 
   <script type="module">
     import { createOfficerAsAdmin, seedDefaultMdtData } from "./js/core/auth.js";
+    import { populateRealisticDatabase } from "./js/core/seeder.js";
 
     const PRESET_ACCOUNTS = [
-      { badgeNumber: "001", password: "AdminLSPD!2026",   firstName: "Système", lastName: "Admin",    callsign: "ADMIN",   rankId: "chief",     roles: [],             isAdmin: true,  hiddenFromDispatch: true,  note: "Super-Admin INVISIBLE (Fantôme)" },
-      { badgeNumber: "100", password: "ChiefLSPD!2026",   firstName: "Marcus",  lastName: "Vance",    callsign: "1-C-01",  rankId: "chief",     roles: [],             isAdmin: true,  hiddenFromDispatch: false, note: "Chief of Police (Panneau Direction)" },
-      { badgeNumber: "201", password: "SgtLSPD!2026",     firstName: "Elena",   lastName: "Reyes",    callsign: "1-S-01",  rankId: "sergeant",  roles: ["detective"],  isAdmin: false, hiddenFromDispatch: false, note: "Accès Sergeant+ & Enquêtes" },
-      { badgeNumber: "301", password: "OfficerLSPD!2026", firstName: "Lucas",   lastName: "Mercer",   callsign: "1-A-12",  rankId: "officer_2", roles: ["swat"],       isAdmin: false, hiddenFromDispatch: false, note: "Accès Terrain + SWAT" },
-      { badgeNumber: "401", password: "RookieLSPD!2026",  firstName: "Noah",    lastName: "Brooks",   callsign: "1-R-01",  rankId: "rookie",    roles: [],             isAdmin: false, hiddenFromDispatch: false, note: "Accès restreint (Rookie)" }
+      { badgeNumber: "001", password: "AdminLSPD!2026",   firstName: "Système", lastName: "Admin",  callsign: "ADMIN",  rankId: "chief",     roles: [],            isAdmin: true,  hiddenFromDispatch: true,  note: "Super-Admin INVISIBLE (Fantôme)" },
+      { badgeNumber: "100", password: "ChiefLSPD!2026",   firstName: "Marcus",  lastName: "Vance",  callsign: "1-C-01", rankId: "chief",     roles: [],            isAdmin: true,  hiddenFromDispatch: false, note: "Chief of Police (Panneau Direction)" },
+      { badgeNumber: "201", password: "SgtLSPD!2026",     firstName: "Elena",   lastName: "Reyes",  callsign: "1-S-01", rankId: "sergeant",  roles: ["detective"], isAdmin: false, hiddenFromDispatch: false, note: "Edit Dispatch + Detective + SGT+" },
+      { badgeNumber: "301", password: "OfficerLSPD!2026", firstName: "Lucas",   lastName: "Mercer", callsign: "1-A-12", rankId: "officer_2", roles: ["swat"],      isAdmin: false, hiddenFromDispatch: false, note: "Voit Dispatch + SWAT" },
+      { badgeNumber: "401", password: "RookieLSPD!2026",  firstName: "Noah",    lastName: "Brooks", callsign: "1-R-01", rankId: "rookie",    roles: [],            isAdmin: false, hiddenFromDispatch: false, note: "Rookie (sans Dispatch ni SGT+)" }
     ];
 
     const tbody = document.getElementById("setup-accounts-tbody");
+    const progressEl = document.getElementById("seed-progress");
+
     const renderTable = (statuses = {}) => {
       tbody.innerHTML = PRESET_ACCOUNTS.map((a) => `
         <tr>
@@ -79,6 +84,7 @@
 
       const statuses = {};
       try {
+        progressEl.textContent = "Initialisation des grades, permissions, salons et manuel LSPD...";
         await seedDefaultMdtData();
 
         for (const acc of PRESET_ACCOUNTS) {
@@ -91,20 +97,24 @@
             if (err.code === "auth/email-already-in-use") {
               statuses[acc.badgeNumber] = '<span class="badge-pill">Déjà existant</span>';
             } else {
-              statuses[acc.badgeNumber] = `<span class="badge-pill red">Erreur</span>`;
+              statuses[acc.badgeNumber] = '<span class="badge-pill red">Erreur</span>';
               console.error(err);
             }
           }
           renderTable(statuses);
         }
 
+        await populateRealisticDatabase((msg) => {
+          progressEl.textContent = msg;
+        });
+
         alertBox.className = "alert-box success";
-        alertBox.textContent = "Installation terminée ! Tous les comptes, salons par grade et chapitres du Manuel LSPD sont prêts. Vous pouvez vous connecter sur index.html.";
-        btn.textContent = "Installation terminée ✓";
+        alertBox.textContent = "Installation & Peuplement terminés ! 40 policiers, 200 citoyens, 40 casiers, 60 armes, 100 véhicules, preuves, discussions et planning dispatch sont prêts.";
+        btn.textContent = "Tout est installé ✓";
       } catch (err) {
         console.error(err);
         alertBox.className = "alert-box error";
-        alertBox.textContent = "Erreur Firebase : " + err.message + " (Vérifiez que Firestore Rules sont bien publiées).";
+        alertBox.textContent = "Erreur Firebase : " + err.message + " (Pensez à mettre temporairement allow read, write: if true; dans Firestore Rules pendant le setup).";
         btn.disabled = false;
         btn.textContent = "Réessayer l'installation";
       }

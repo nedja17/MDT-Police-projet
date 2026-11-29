@@ -42,7 +42,7 @@ export const DEFAULT_ROLES = [
 
 export const MDT_TABS = [
   { id: "dashboard", label: "Tableau de bord" },
-  { id: "dispatch",  label: "Dispatch & 911" },
+  { id: "dispatch",  label: "Planning Dispatch" },
   { id: "comms",     label: "Salons Internes" },
   { id: "intranet",  label: "Intranet Privé (1-à-1)" },
   { id: "evidence",  label: "Dossiers Preuves" },
@@ -61,7 +61,7 @@ export const MDT_ACTIONS = [
 
 export const DEFAULT_PERMISSIONS = {
   rookie: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, citizens: true, registry: false, reports: false, manual: true },
+    tabs:    { dashboard: true, dispatch: false, comms: true, intranet: true, evidence: true, citizens: true, registry: false, reports: false, manual: true },
     actions: { warrants: false, deleteRecords: false, editManual: false, manageChannels: false }
   },
   officer_1: {
@@ -266,16 +266,16 @@ Niveau 5 — Force létale (Arme à feu) : UNIQUEMENT en cas de légitime défen
   }
 ];
 
-export function getRankById(rankId) {
-  return LSPD_RANKS.find((r) => r.id === rankId) || LSPD_RANKS[0];
+export function getRankById(rankId, ranksList = null) {
+  const list = Array.isArray(ranksList) && ranksList.length ? ranksList : LSPD_RANKS;
+  return list.find((r) => r.id === rankId) || list[0];
 }
 
-export function getRankLevel(officerProfile) {
+export function getRankLevel(officerProfile, ranksList = null) {
   if (!officerProfile) return 0;
-  return getRankById(officerProfile.rankId).level;
+  return getRankById(officerProfile.rankId, ranksList).level;
 }
 
-// Seul le plus haut grade (Chief of Police) ou un compte Super-Admin a accès au Panneau Direction/Admin
 export function isHighAdmin(officerProfile) {
   return Boolean(officerProfile?.isAdmin === true || officerProfile?.rankId === "chief");
 }
@@ -285,17 +285,21 @@ export function officerHasRole(officerProfile, roleId) {
   return Array.isArray(officerProfile.roles) && officerProfile.roles.includes(roleId);
 }
 
-export function canAccessTab(officerProfile, tabId, permMatrix, rolesList) {
+export function canAccessTab(officerProfile, tabId, permMatrix, rolesList, ranksList = null) {
   if (!officerProfile) return false;
   if (isHighAdmin(officerProfile)) return true;
   if (tabId === "admin") return false;
   if (tabId === "dashboard") return true;
 
+  // Règle stricte : Planning Dispatch visible uniquement pour Officer I+ (niveau >= 2)
+  if (tabId === "dispatch" && getRankLevel(officerProfile, ranksList) < 2) {
+    return false;
+  }
+
   const matrix = permMatrix || DEFAULT_PERMISSIONS;
-  const rankPerms = matrix[officerProfile.rankId] || DEFAULT_PERMISSIONS[officerProfile.rankId];
+  const rankPerms = matrix[officerProfile.rankId] || DEFAULT_PERMISSIONS[officerProfile.rankId] || DEFAULT_PERMISSIONS.officer_1;
   if (rankPerms?.tabs?.[tabId]) return true;
 
-  // Vérifier si un de ses rôles spéciaux débloque cet onglet
   const allRoles = rolesList || DEFAULT_ROLES;
   const myRoles = Array.isArray(officerProfile.roles) ? officerProfile.roles : [];
   return myRoles.some((rId) => {
@@ -309,7 +313,7 @@ export function hasActionPermission(officerProfile, actionKey, permMatrix, roles
   if (isHighAdmin(officerProfile)) return true;
 
   const matrix = permMatrix || DEFAULT_PERMISSIONS;
-  const rankPerms = matrix[officerProfile.rankId] || DEFAULT_PERMISSIONS[officerProfile.rankId];
+  const rankPerms = matrix[officerProfile.rankId] || DEFAULT_PERMISSIONS[officerProfile.rankId] || DEFAULT_PERMISSIONS.officer_1;
   if (rankPerms?.actions?.[actionKey]) return true;
 
   const allRoles = rolesList || DEFAULT_ROLES;
@@ -320,11 +324,11 @@ export function hasActionPermission(officerProfile, actionKey, permMatrix, roles
   });
 }
 
-export function canAccessChannel(officerProfile, channel) {
+export function canAccessChannel(officerProfile, channel, ranksList = null) {
   if (!officerProfile || !channel) return false;
   if (isHighAdmin(officerProfile)) return true;
 
-  const level = getRankLevel(officerProfile);
+  const level = getRankLevel(officerProfile, ranksList);
   if (channel.requiredRole && officerHasRole(officerProfile, channel.requiredRole)) {
     return true;
   }

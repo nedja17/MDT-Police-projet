@@ -134,7 +134,7 @@ export function renderComms(container, ctx) {
     const allowed = [];
     snap.forEach((d) => {
       const ch = { id: d.id, ...d.data() };
-      if (canAccessChannel(ctx.officer, ch)) {
+      if (canAccessChannel(ctx.officer, ch, ctx.ranks)) {
         allowed.push(ch);
       }
     });
@@ -175,7 +175,7 @@ export function renderComms(container, ctx) {
     const text = input.value.trim();
     if (!text) return;
 
-    const rank = getRankById(ctx.officer.rankId);
+    const rank = getRankById(ctx.officer.rankId, ctx.ranks);
     input.value = "";
     try {
       await addDoc(collection(db, "channels", activeChannelId, "messages"), {

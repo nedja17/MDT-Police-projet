@@ -1,7 +1,7 @@
 // Module 4 : Base Citoyens, Casiers Judiciaires & Mandats d'arrêt (BOLO)
 import { db } from "../config/firebase.js";
 import { hasActionPermission } from "../config/ranks.js";
-import { escapeHtml, formatDate, showToast } from "../core/utils.js";
+import { escapeHtml, formatDate, showToast, createImagePasteZone } from "../core/utils.js";
 import {
   collection,
   addDoc,
@@ -121,8 +121,8 @@ function showCitizenForm(existing, ctx, canWarrant, canDelete) {
             <div class="form-group"><label>Profession / Gang</label><input type="text" id="cit-job" value="${escapeHtml(c.job || "")}" placeholder="Civil / Mécano..." /></div>
           </div>
           <div class="form-group">
-            <label>Photo / Mugshot (URL image optionnelle)</label>
-            <input type="url" id="cit-photo" value="${escapeHtml(c.photoUrl || "")}" placeholder="https://..." />
+            <label>Photo / Mugshot (Ctrl+V pour coller une capture)</label>
+            <div id="cit-photo-paste"></div>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -155,6 +155,8 @@ function showCitizenForm(existing, ctx, canWarrant, canDelete) {
     </div>
   `;
 
+  const pasteZone = createImagePasteZone(document.getElementById("cit-photo-paste"), c.photoUrl || "", "Faites Ctrl+V pour coller le mugshot");
+
   if (existing) {
     document.getElementById("btn-cancel-cit").addEventListener("click", () => {
       showCitizenDetail(existing, ctx, canWarrant, canDelete);
@@ -169,7 +171,7 @@ function showCitizenForm(existing, ctx, canWarrant, canDelete) {
       dob: document.getElementById("cit-dob").value,
       phone: document.getElementById("cit-phone").value.trim(),
       job: document.getElementById("cit-job").value.trim(),
-      photoUrl: document.getElementById("cit-photo").value.trim(),
+      photoUrl: pasteZone.getValue(),
       driverLicense: document.getElementById("cit-driver").value,
       weaponLicense: document.getElementById("cit-ppa").value,
       notes: document.getElementById("cit-notes").value.trim(),

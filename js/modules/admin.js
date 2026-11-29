@@ -41,7 +41,8 @@ export async function renderAdmin(container, ctx) {
         <button type="button" class="sub-tab active" data-admintab="accounts">Comptes & Rôles</button>
         <button type="button" class="sub-tab" data-admintab="create">+ Créer un Officier</button>
         <button type="button" class="sub-tab" data-admintab="permissions">Permissions par Grade</button>
-        <button type="button" class="sub-tab" data-admintab="roles">Gérer les Rôles Spéciaux</button>
+        <button type="button" class="sub-tab" data-admintab="ranks">Gérer les Grades</button>
+        <button type="button" class="sub-tab" data-admintab="roles">Gérer les Rôles</button>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <span class="badge-pill purple">${ctx.officer.hiddenFromDispatch ? "MODE FANTÔME ACTIF" : "VISIBLE EN DISPATCH"}</span>
@@ -110,7 +111,7 @@ export async function renderAdmin(container, ctx) {
               <div class="form-group">
                 <label>Grade initial</label>
                 <select id="new-rank">
-                  ${LSPD_RANKS.map((r) => `<option value="${r.id}">${r.label}</option>`).join("")}
+                  ${ctx.ranks.map((r) => `<option value="${r.id}">${escapeHtml(r.label)} (Niv.${r.level})</option>`).join("")}
                 </select>
               </div>
               <div class="form-group">
@@ -167,6 +168,47 @@ export async function renderAdmin(container, ctx) {
       </div>
     </div>
 
+    <!-- 3B. GESTION DES GRADES -->
+    <div id="admin-tab-ranks" class="hidden">
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-header"><h3>Ajouter un nouveau Grade</h3></div>
+          <div class="panel-body">
+            <form id="create-rank-form">
+              <div class="form-group">
+                <label>Nom du grade</label>
+                <input type="text" id="rank-label" placeholder="Ex: Corporal, Commander, SWAT Leader..." required />
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Abréviation (Badge)</label>
+                  <input type="text" id="rank-badge" placeholder="Ex: CPL" maxlength="8" required />
+                </div>
+                <div class="form-group">
+                  <label>Niveau hiérarchique (1 à 10)</label>
+                  <input type="number" id="rank-level" min="1" max="10" value="4" required />
+                </div>
+              </div>
+              <div class="form-hint" style="margin-bottom:14px;">
+                Niveau 1 = Rookie • Niveau 2+ = Voit le Planning Dispatch • Niveau 6+ = Peut éditer le Dispatch & voir #sergeant-et-plus • Niveau 10 = Direction.
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">+ Ajouter ce grade</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><h3>Grades actuels du département</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Niv.</th><th>Badge</th><th>Nom du grade</th><th>Action</th></tr></thead>
+              <tbody id="ranks-list-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 4. GESTION DES RÔLES SPÉCIAUX -->
     <div id="admin-tab-roles" class="hidden">
       <div class="two-col">
@@ -216,7 +258,7 @@ export async function renderAdmin(container, ctx) {
       container.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       const target = btn.dataset.admintab;
-      ["accounts", "create", "permissions", "roles"].forEach((id) => {
+      ["accounts", "create", "permissions", "ranks", "roles"].forEach((id) => {
         document.getElementById(`admin-tab-${id}`).classList.toggle("hidden", id !== target);
       });
     });
@@ -290,7 +332,7 @@ export async function renderAdmin(container, ctx) {
       const isSelf = off.uid === ctx.officer.uid;
       const offRoles = Array.isArray(off.roles) ? off.roles : [];
 
-      const rankOpts = LSPD_RANKS.map((r) => `<option value="${r.id}" ${off.rankId === r.id ? "selected" : ""}>${r.label}</option>`).join("");
+      const rankOpts = ctx.ranks.map((r) => `<option value="${r.id}" ${off.rankId === r.id ? "selected" : ""}>${r.label}</option>`).join("");
       const deptOpts = Object.values(DEPARTMENTS).map((d) => `<option value="${d.id}" ${(off.department || "LSPD") === d.id ? "selected" : ""}>${d.shortName}</option>`).join("");
 
       const rolesCheckboxes = ctx.roles.map((r) => `
@@ -368,7 +410,7 @@ export async function renderAdmin(container, ctx) {
     const matrix = ctx.permMatrix || DEFAULT_PERMISSIONS;
     const tabs = MDT_TABS.filter((t) => t.id !== "dashboard");
 
-    tbody.innerHTML = LSPD_RANKS.map((rank) => {
+    tbody.innerHTML = ctx.ranks.map((rank) => {
       const rp = matrix[rank.id] || DEFAULT_PERMISSIONS[rank.id];
       return `
         <tr>
@@ -382,7 +424,7 @@ export async function renderAdmin(container, ctx) {
 
   document.getElementById("btn-save-matrix").addEventListener("click", async () => {
     const newMatrix = {};
-    LSPD_RANKS.forEach((r) => { newMatrix[r.id] = { tabs: { dashboard: true }, actions: {} }; });
+    ctx.ranks.forEach((r) => { newMatrix[r.id] = { tabs: { dashboard: true }, actions: {} }; });
     container.querySelectorAll(".perm-tab-cb").forEach((cb) => { newMatrix[cb.dataset.rank].tabs[cb.dataset.tab] = cb.checked; });
     container.querySelectorAll(".perm-act-cb").forEach((cb) => { newMatrix[cb.dataset.rank].actions[cb.dataset.act] = cb.checked; });
 
@@ -430,8 +472,65 @@ export async function renderAdmin(container, ctx) {
     showToast(`Rôle "${label}" créé !`, "success");
   });
 
+  // Liste & Création des Grades personnalisés
+  const renderRanksTable = () => {
+    const tbody = document.getElementById("ranks-list-tbody");
+    const sorted = [...ctx.ranks].sort((a, b) => a.level - b.level);
+    tbody.innerHTML = sorted.map((r) => `
+      <tr>
+        <td><strong>${r.level}</strong></td>
+        <td><span class="badge-pill">${escapeHtml(r.badge)}</span></td>
+        <td><strong>${escapeHtml(r.label)}</strong></td>
+        <td>
+          ${r.id === "chief" || r.id === "rookie"
+            ? `<span style="font-size:0.74rem; color:var(--text-muted);">Grade système</span>`
+            : `<button class="btn btn-danger btn-sm btn-del-rank" data-id="${r.id}">Suppr.</button>`}
+        </td>
+      </tr>
+    `).join("");
+
+    tbody.querySelectorAll(".btn-del-rank").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!confirm("Supprimer ce grade ?")) return;
+        const nextRanks = ctx.ranks.filter((r) => r.id !== btn.dataset.id);
+        await setDoc(doc(db, "settings", "permissions"), { ranks: nextRanks, updatedAt: serverTimestamp() }, { merge: true });
+        showToast("Grade supprimé.", "success");
+      });
+    });
+  };
+
+  document.getElementById("create-rank-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const label = document.getElementById("rank-label").value.trim();
+    const badge = document.getElementById("rank-badge").value.trim().toUpperCase();
+    const level = Number(document.getElementById("rank-level").value || 2);
+    const id = label.toLowerCase().replace(/[^a-z0-9]/g, "_").slice(0, 22);
+
+    const nextRanks = [...ctx.ranks.filter((r) => r.id !== id), { id, label, badge, level }]
+      .sort((a, b) => a.level - b.level);
+
+    // Donner des permissions par défaut cohérentes au nouveau grade
+    const nextMatrix = { ...(ctx.permMatrix || DEFAULT_PERMISSIONS) };
+    if (!nextMatrix[id]) {
+      nextMatrix[id] = {
+        tabs: { dashboard: true, dispatch: level >= 2, comms: true, intranet: true, evidence: true, citizens: true, registry: level >= 2, reports: level >= 2, manual: true },
+        actions: { warrants: level >= 3, deleteRecords: level >= 6, editManual: level >= 6, manageChannels: level >= 7 }
+      };
+    }
+
+    await setDoc(doc(db, "settings", "permissions"), {
+      ranks: nextRanks,
+      matrix: nextMatrix,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+
+    e.target.reset();
+    showToast(`Grade "${label}" ajouté et disponible partout !`, "success");
+  });
+
   document.getElementById("btn-refresh-roster").addEventListener("click", loadRoster);
   buildMatrix();
+  renderRanksTable();
   renderRolesTable();
   await loadRoster();
 }
