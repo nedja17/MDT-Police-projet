@@ -1,48 +1,95 @@
-// Routeur SPA léger pour le MDT
+// Routeur SPA sécurisé avec nettoyage des listeners temps réel (v2.1)
+import { canAccessTab } from "../config/ranks.js";
 import { renderDashboard, cleanupDashboard } from "../modules/dashboard.js";
+import { renderDispatch, cleanupDispatch } from "../modules/dispatch.js";
+import { renderComms, cleanupComms } from "../modules/comms.js";
+import { renderIntranet, cleanupIntranet } from "../modules/intranet.js";
+import { renderEvidence, cleanupEvidence } from "../modules/evidence.js";
+import { renderCitizens, cleanupCitizens } from "../modules/citizens.js";
+import { renderRegistry, cleanupRegistry } from "../modules/registry.js";
+import { renderReports, cleanupReports } from "../modules/reports.js";
+import { renderManual, cleanupManual } from "../modules/manual.js";
 import { renderAdmin } from "../modules/admin.js";
-import { renderPlaceholder } from "../modules/placeholders.js";
 
 const ROUTE_TITLES = {
   dashboard: "Tableau de bord — Vue Opérationnelle",
-  dispatch:  "Dispatch & Appels 911",
-  citizens:  "Base Citoyens & Casiers",
+  dispatch:  "Central Dispatch & Appels 911",
+  comms:     "Salons Internes (Par Accréditation)",
+  intranet:  "Intranet — Messagerie Privée 1-à-1",
+  evidence:  "Dossiers de Preuves & Enquêtes",
+  citizens:  "Base Citoyens, Casiers & Mandats (BOLO)",
   registry:  "Registre Armes & Véhicules",
-  reports:   "Rapports & Code Pénal",
-  manual:    "Manuel de Police LSPD",
-  admin:     "Administration & Effectifs"
+  reports:   "Rapports d'Intervention & Code Pénal",
+  manual:    "Manuel & Procédures LSPD",
+  admin:     "Direction & Super-Admin MDT"
 };
 
-export function initRouter(currentOfficer) {
+let ctx = { officer: null, permMatrix: null, roles: [] };
+let initialized = false;
+let currentRoute = null;
+
+export function updateRouterState(officer, permMatrix, roles) {
+  ctx = { officer, permMatrix, roles };
+  if (!initialized) {
+    initialized = true;
+    window.addEventListener("hashchange", () => navigate(true));
+    navigate(true);
+  } else {
+    if (currentRoute && !canAccessTab(officer, currentRoute, permMatrix, roles)) {
+      window.location.hash = "#dashboard";
+      navigate(true);
+    } else if (currentRoute === "admin") {
+      navigate(true);
+    }
+  }
+}
+
+function cleanupAll() {
+  cleanupDashboard();
+  cleanupDispatch();
+  cleanupComms();
+  cleanupIntranet();
+  cleanupEvidence();
+  cleanupCitizens();
+  cleanupRegistry();
+  cleanupReports();
+  cleanupManual();
+}
+
+function navigate(force = false) {
   const container = document.getElementById("view-container");
   const titleEl = document.getElementById("topbar-title");
+  if (!container || !ctx.officer) return;
 
-  const navigate = () => {
-    const hash = (window.location.hash || "#dashboard").replace("#", "");
-    const route = ROUTE_TITLES[hash] ? hash : "dashboard";
+  const hash = (window.location.hash || "#dashboard").replace("#", "");
+  let route = ROUTE_TITLES[hash] ? hash : "dashboard";
 
-    cleanupDashboard();
+  if (!canAccessTab(ctx.officer, route, ctx.permMatrix, ctx.roles)) {
+    route = "dashboard";
+    window.location.hash = "#dashboard";
+  }
 
-    // Mise à jour de la sidebar active
-    document.querySelectorAll(".nav-item").forEach((el) => {
-      el.classList.toggle("active", el.dataset.route === route);
-    });
+  if (!force && route === currentRoute) return;
+  currentRoute = route;
 
-    titleEl.textContent = ROUTE_TITLES[route];
+  cleanupAll();
 
-    switch (route) {
-      case "dashboard":
-        renderDashboard(container, currentOfficer);
-        break;
-      case "admin":
-        renderAdmin(container, currentOfficer);
-        break;
-      default:
-        renderPlaceholder(container, route);
-        break;
-    }
-  };
+  document.querySelectorAll(".nav-item").forEach((el) => {
+    el.classList.toggle("active", el.dataset.route === route);
+  });
 
-  window.addEventListener("hashchange", navigate);
-  navigate();
+  titleEl.textContent = ROUTE_TITLES[route];
+
+  switch (route) {
+    case "dashboard": renderDashboard(container, ctx); break;
+    case "dispatch":  renderDispatch(container, ctx);  break;
+    case "comms":     renderComms(container, ctx);     break;
+    case "intranet":  renderIntranet(container, ctx);  break;
+    case "evidence":  renderEvidence(container, ctx);  break;
+    case "citizens":  renderCitizens(container, ctx);  break;
+    case "registry":  renderRegistry(container, ctx);  break;
+    case "reports":   renderReports(container, ctx);   break;
+    case "manual":    renderManual(container, ctx);    break;
+    case "admin":     renderAdmin(container, ctx);     break;
+  }
 }

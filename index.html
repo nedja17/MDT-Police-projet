@@ -23,17 +23,15 @@
 
     <div class="auth-tabs">
       <button type="button" class="auth-tab active" id="tab-login">Connexion</button>
-      <button type="button" class="auth-tab" id="tab-register">Créer un compte</button>
+      <button type="button" class="auth-tab" id="tab-register">Inscription</button>
     </div>
 
     <div id="auth-alert" class="alert-box"></div>
 
-    <!-- Formulaire de Connexion -->
     <form id="login-form">
       <div class="form-group">
-        <label for="login-badge">Matricule ou Email</label>
-        <input type="text" id="login-badge" placeholder="Ex: 101" required autocomplete="username" />
-        <div class="form-hint">Entrez simplement votre numéro de matricule (ex: 101).</div>
+        <label for="login-badge">Matricule</label>
+        <input type="text" id="login-badge" placeholder="Ex: 001, 100, 201..." required autocomplete="username" />
       </div>
 
       <div class="form-group">
@@ -44,43 +42,26 @@
       <button type="submit" class="btn btn-primary btn-full" id="btn-login">
         Accéder au Terminal
       </button>
+
+      <div class="form-hint" style="text-align:center; margin-top:14px;">
+        Première installation ? <a href="setup.html" style="color:var(--accent-secondary);">Lancer la création auto des comptes (setup.html)</a>
+      </div>
     </form>
 
-    <!-- Formulaire d'Inscription -->
     <form id="register-form" class="hidden">
       <div class="form-row">
-        <div class="form-group">
-          <label for="reg-badge">Matricule</label>
-          <input type="text" id="reg-badge" placeholder="Ex: 101" required />
-        </div>
-        <div class="form-group">
-          <label for="reg-callsign">Indicatif Radio</label>
-          <input type="text" id="reg-callsign" placeholder="Ex: 1-A-12" required />
-        </div>
+        <div class="form-group"><label for="reg-badge">Matricule</label><input type="text" id="reg-badge" placeholder="Ex: 405" required /></div>
+        <div class="form-group"><label for="reg-callsign">Indicatif</label><input type="text" id="reg-callsign" placeholder="Ex: 1-R-05" required /></div>
       </div>
-
       <div class="form-row">
-        <div class="form-group">
-          <label for="reg-firstname">Prénom</label>
-          <input type="text" id="reg-firstname" placeholder="John" required />
-        </div>
-        <div class="form-group">
-          <label for="reg-lastname">Nom</label>
-          <input type="text" id="reg-lastname" placeholder="Miller" required />
-        </div>
+        <div class="form-group"><label for="reg-firstname">Prénom</label><input type="text" id="reg-firstname" required /></div>
+        <div class="form-group"><label for="reg-lastname">Nom</label><input type="text" id="reg-lastname" required /></div>
       </div>
-
       <div class="form-group">
-        <label for="reg-password">Mot de passe (6 caractères min.)</label>
-        <input type="password" id="reg-password" placeholder="••••••••" minlength="6" required />
+        <label for="reg-password">Mot de passe (6 car. min.)</label>
+        <input type="password" id="reg-password" minlength="6" required />
       </div>
-
-      <button type="submit" class="btn btn-primary btn-full" id="btn-register">
-        Enregistrer l'officier
-      </button>
-      <div class="form-hint" style="text-align:center; margin-top:10px;">
-        Le tout premier compte créé obtient automatiquement le grade <strong>Chief of Police</strong>.
-      </div>
+      <button type="submit" class="btn btn-primary btn-full" id="btn-register">Créer mon dossier Rookie</button>
     </form>
   </main>
 
@@ -89,7 +70,6 @@
     import { loginOfficer, registerOfficer } from "./js/core/auth.js";
     import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
-    // Si déjà connecté, direction le dashboard
     onAuthStateChanged(auth, (user) => {
       if (user) window.location.href = "dashboard.html";
     });
@@ -100,39 +80,24 @@
     const registerForm = document.getElementById("register-form");
     const alertBox = document.getElementById("auth-alert");
 
-    const showAlert = (msg, type = "error") => {
-      alertBox.textContent = msg;
-      alertBox.className = `alert-box ${type}`;
-    };
-
-    const clearAlert = () => {
-      alertBox.className = "alert-box";
-      alertBox.textContent = "";
-    };
+    const showAlert = (msg) => { alertBox.textContent = msg; alertBox.className = "alert-box error"; };
+    const clearAlert = () => { alertBox.textContent = ""; alertBox.className = "alert-box"; };
 
     tabLogin.addEventListener("click", () => {
-      tabLogin.classList.add("active");
-      tabRegister.classList.remove("active");
-      loginForm.classList.remove("hidden");
-      registerForm.classList.add("hidden");
-      clearAlert();
+      tabLogin.classList.add("active"); tabRegister.classList.remove("active");
+      loginForm.classList.remove("hidden"); registerForm.classList.add("hidden"); clearAlert();
     });
 
     tabRegister.addEventListener("click", () => {
-      tabRegister.classList.add("active");
-      tabLogin.classList.remove("active");
-      registerForm.classList.remove("hidden");
-      loginForm.classList.add("hidden");
-      clearAlert();
+      tabRegister.classList.add("active"); tabLogin.classList.remove("active");
+      registerForm.classList.remove("hidden"); loginForm.classList.add("hidden"); clearAlert();
     });
 
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       clearAlert();
       const btn = document.getElementById("btn-login");
-      btn.disabled = true;
-      btn.textContent = "Authentification...";
-
+      btn.disabled = true; btn.textContent = "Connexion...";
       try {
         await loginOfficer(
           document.getElementById("login-badge").value,
@@ -140,10 +105,8 @@
         );
         window.location.href = "dashboard.html";
       } catch (err) {
-        console.error(err);
-        showAlert("Matricule ou mot de passe incorrect (vérifiez aussi que Firebase Auth Email/Password est activé).");
-        btn.disabled = false;
-        btn.textContent = "Accéder au Terminal";
+        showAlert(err.message || "Matricule ou mot de passe incorrect.");
+        btn.disabled = false; btn.textContent = "Accéder au Terminal";
       }
     });
 
@@ -151,9 +114,7 @@
       e.preventDefault();
       clearAlert();
       const btn = document.getElementById("btn-register");
-      btn.disabled = true;
-      btn.textContent = "Création du dossier...";
-
+      btn.disabled = true; btn.textContent = "Création...";
       try {
         await registerOfficer({
           badgeNumber: document.getElementById("reg-badge").value,
@@ -164,16 +125,8 @@
         });
         window.location.href = "dashboard.html";
       } catch (err) {
-        console.error(err);
-        if (err.code === "auth/email-already-in-use") {
-          showAlert("Ce matricule est déjà enregistré dans le MDT.");
-        } else if (err.code === "auth/weak-password") {
-          showAlert("Le mot de passe doit contenir au moins 6 caractères.");
-        } else {
-          showAlert("Erreur : " + err.message);
-        }
-        btn.disabled = false;
-        btn.textContent = "Enregistrer l'officier";
+        showAlert(err.code === "auth/email-already-in-use" ? "Ce matricule existe déjà." : err.message);
+        btn.disabled = false; btn.textContent = "Créer mon dossier Rookie";
       }
     });
   </script>

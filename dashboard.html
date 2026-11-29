@@ -10,7 +10,6 @@
 <body>
 
   <div class="app-shell">
-    <!-- Barre latérale -->
     <aside class="sidebar">
       <div class="sidebar-brand">
         <div class="brand-emblem">
@@ -19,46 +18,39 @@
           </svg>
         </div>
         <div class="brand-text">
-          <h2>LSPD MDT</h2>
-          <span>Terminal v1.0</span>
+          <h2 id="dept-title">LSPD MDT</h2>
+          <span>Terminal Intégral v2.1</span>
         </div>
       </div>
 
-      <!-- Profil de l'officier connecté -->
       <div class="officer-card">
+        <div id="ghost-indicator" class="ghost-banner hidden">MODE FANTÔME (INVISIBLE)</div>
         <div class="officer-top">
           <span class="officer-name" id="officer-fullname">Chargement...</span>
           <span class="badge-pill" id="officer-badge">#---</span>
         </div>
         <div class="officer-rank" id="officer-rank">---</div>
+        <div class="officer-roles-list" id="officer-roles"></div>
         <select id="officer-status-select" class="status-select" aria-label="Statut radio"></select>
       </div>
 
-      <!-- Navigation -->
       <nav class="nav-menu">
         <div class="nav-section-title">Opérations</div>
         <a href="#dashboard" class="nav-item" data-route="dashboard">Tableau de bord</a>
-        <a href="#dispatch" class="nav-item" data-route="dispatch">
-          Dispatch & 911 <span class="nav-tag">B3</span>
-        </a>
+        <a href="#dispatch" class="nav-item" data-route="dispatch">Dispatch & Appels 911</a>
+        <a href="#comms" class="nav-item" data-route="comms">Salons Internes</a>
+        <a href="#intranet" class="nav-item" data-route="intranet">Intranet Privé (1-à-1)</a>
 
         <div class="nav-section-title">Bases de données</div>
-        <a href="#citizens" class="nav-item" data-route="citizens">
-          Citoyens & Casier <span class="nav-tag">B2</span>
-        </a>
-        <a href="#registry" class="nav-item" data-route="registry">
-          Armes & Véhicules <span class="nav-tag">B2</span>
-        </a>
-        <a href="#reports" class="nav-item" data-route="reports">
-          Rapports & Code Pénal <span class="nav-tag">B3</span>
-        </a>
+        <a href="#citizens" class="nav-item" data-route="citizens">Citoyens & Casier</a>
+        <a href="#registry" class="nav-item" data-route="registry">Armes & Véhicules</a>
+        <a href="#reports" class="nav-item" data-route="reports">Rapports & Code Pénal</a>
+        <a href="#evidence" class="nav-item" data-route="evidence">Dossiers Preuves</a>
 
         <div class="nav-section-title">Département</div>
-        <a href="#manual" class="nav-item" data-route="manual">
-          Manuel LSPD <span class="nav-tag">B4</span>
-        </a>
-        <a href="#admin" class="nav-item hidden" id="nav-admin" data-route="admin">
-          Administration
+        <a href="#manual" class="nav-item" data-route="manual">Manuel LSPD</a>
+        <a href="#admin" class="nav-item admin-link hidden" id="nav-admin" data-route="admin">
+          Direction & Super-Admin
         </a>
       </nav>
 
@@ -69,7 +61,6 @@
       </div>
     </aside>
 
-    <!-- Zone principale -->
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-title" id="topbar-title">Tableau de bord</div>
@@ -79,60 +70,83 @@
         </div>
       </header>
 
-      <main class="content-container" id="view-container">
-        <!-- Le contenu du module actif est injecté ici par router.js -->
-      </main>
+      <main class="content-container" id="view-container"></main>
     </div>
   </div>
 
   <script type="module">
-    import { requireAuth, logoutOfficer, updateOfficerStatus, showToast } from "./js/core/auth.js";
-    import { getRankById, hasPermission, RADIO_STATUSES } from "./js/config/ranks.js";
-    import { initRouter } from "./js/core/router.js";
+    import { requireAuthLive, logoutOfficer, updateOfficerStatus } from "./js/core/auth.js";
+    import { getRankById, isHighAdmin, canAccessTab, RADIO_STATUSES, DEPARTMENTS } from "./js/config/ranks.js";
+    import { updateRouterState } from "./js/core/router.js";
+    import { showToast, escapeHtml } from "./js/core/utils.js";
 
-    // Horloge temps réel
     const updateClock = () => {
-      const now = new Date();
-      document.getElementById("live-clock").textContent = now.toLocaleTimeString("fr-FR");
+      document.getElementById("live-clock").textContent = new Date().toLocaleTimeString("fr-FR");
     };
     updateClock();
     setInterval(updateClock, 1000);
 
-    // Remplir le sélecteur de statut radio
     const statusSelect = document.getElementById("officer-status-select");
     statusSelect.innerHTML = RADIO_STATUSES.map(
       (s) => `<option value="${s.code}">${s.label}</option>`
     ).join("");
 
-    // Démarrage sécurisé du MDT
-    requireAuth((user, profile) => {
+    let currentUid = null;
+    let listenersBound = false;
+
+    requireAuthLive((user, profile, permMatrix, rolesList) => {
+      currentUid = user.uid;
       const rank = getRankById(profile.rankId);
 
+      // Thème dynamique LSPD / LSSD
+      const dept = DEPARTMENTS[profile.department] || DEPARTMENTS.LSPD;
+      document.getElementById("theme-stylesheet").href = dept.themeFile;
+      document.getElementById("dept-title").textContent = `${dept.shortName} MDT`;
+
+      // Infos officier
       document.getElementById("officer-fullname").textContent = `${profile.firstName} ${profile.lastName}`;
       document.getElementById("officer-badge").textContent = `#${profile.badgeNumber}`;
       document.getElementById("officer-rank").textContent = `${rank.label} (${rank.badge})`;
       document.getElementById("officer-callsign-top").textContent = `Indicatif : ${profile.callsign || "--"}`;
       statusSelect.value = profile.status || "10-7";
 
-      if (hasPermission(profile, "admin")) {
-        document.getElementById("nav-admin").classList.remove("hidden");
-      }
+      // Badges de rôles spéciaux
+      const rolesWrap = document.getElementById("officer-roles");
+      rolesWrap.innerHTML = (profile.roles || []).map((rId) => {
+        const rObj = rolesList.find((x) => x.id === rId);
+        return rObj ? `<span class="role-chip" style="color:${rObj.color}; border-color:${rObj.color}55;">${escapeHtml(rObj.label)}</span>` : "";
+      }).join("");
 
-      statusSelect.addEventListener("change", async () => {
-        try {
-          await updateOfficerStatus(user.uid, statusSelect.value);
-          showToast(`Statut radio passé en ${statusSelect.value}`, "success");
-        } catch (err) {
-          console.error(err);
-          showToast("Impossible de mettre à jour le statut.", "error");
+      // Indicateur Mode Fantôme
+      document.getElementById("ghost-indicator").classList.toggle("hidden", !profile.hiddenFromDispatch);
+
+      // Visibilité dynamique des onglets selon grade + rôles
+      document.querySelectorAll(".nav-item[data-route]").forEach((el) => {
+        const route = el.dataset.route;
+        if (route === "admin") {
+          el.classList.toggle("hidden", !isHighAdmin(profile));
+        } else {
+          el.classList.toggle("hidden", !canAccessTab(profile, route, permMatrix, rolesList));
         }
       });
 
-      document.getElementById("btn-logout").addEventListener("click", () => {
-        logoutOfficer(user.uid);
-      });
+      if (!listenersBound) {
+        listenersBound = true;
+        statusSelect.addEventListener("change", async () => {
+          try {
+            await updateOfficerStatus(currentUid, statusSelect.value);
+            showToast(`Statut radio passé en ${statusSelect.value}`, "success");
+          } catch (err) {
+            showToast("Erreur mise à jour statut.", "error");
+          }
+        });
 
-      initRouter(profile);
+        document.getElementById("btn-logout").addEventListener("click", () => {
+          logoutOfficer(currentUid);
+        });
+      }
+
+      updateRouterState(profile, permMatrix, rolesList);
     });
   </script>
 </body>

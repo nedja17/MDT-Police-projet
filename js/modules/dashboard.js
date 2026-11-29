@@ -1,16 +1,20 @@
-// Module Dashboard : Vue temps réel des unités en service
+// Module 1 : Tableau de bord Temps Réel (les Admins Fantômes sont invisibles)
 import { db } from "../config/firebase.js";
 import { getRankById, RADIO_STATUSES } from "../config/ranks.js";
+import { escapeHtml } from "../core/utils.js";
 import {
   collection,
   onSnapshot,
   query,
+  where,
   orderBy
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-let unsubscribeOfficers = null;
+let unsubs = [];
 
-export function renderDashboard(container, currentOfficer) {
+export function renderDashboard(container, ctx) {
+  cleanupDashboard();
+
   container.innerHTML = `
     <div class="stats-grid">
       <div class="stat-card">
@@ -18,23 +22,23 @@ export function renderDashboard(container, currentOfficer) {
         <div class="stat-value" id="stat-onduty">--</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Effectif total LSPD</div>
-        <div class="stat-value" id="stat-total">--</div>
+        <div class="stat-label">Appels 911 actifs</div>
+        <div class="stat-value" id="stat-calls" style="color: var(--accent-gold);">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Mandats / BOLO actifs</div>
+        <div class="stat-value" id="stat-warrants" style="color: var(--status-red);">--</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Alertes 10-99</div>
         <div class="stat-value" id="stat-emergencies" style="color: var(--status-red);">0</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Département actif</div>
-        <div class="stat-value" style="color: var(--accent-secondary); font-size: 1.4rem;">${currentOfficer.department || "LSPD"}</div>
-      </div>
     </div>
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Unités connectées & Statuts Radio (Temps Réel)</h3>
-        <span class="badge-pill">LIVE FIRESTORE</span>
+        <h3>Unités en patrouille & Statuts Radio (Temps Réel)</h3>
+        <span class="badge-pill">LIVE</span>
       </div>
       <div class="table-wrap">
         <table>
@@ -44,81 +48,93 @@ export function renderDashboard(container, currentOfficer) {
               <th>Matricule</th>
               <th>Officier</th>
               <th>Grade</th>
+              <th>Rôles</th>
               <th>Statut Radio</th>
             </tr>
           </thead>
           <tbody id="live-units-tbody">
-            <tr><td colspan="5" style="text-align:center; color: var(--text-secondary);">Chargement des unités...</td></tr>
+            <tr><td colspan="6" style="text-align:center; color: var(--text-secondary);">Chargement des unités...</td></tr>
           </tbody>
         </table>
       </div>
     </div>
   `;
 
-  if (unsubscribeOfficers) unsubscribeOfficers();
+  // 1. Officiers visibles (masque hiddenFromDispatch et suspended)
+  unsubs.push(
+    onSnapshot(query(collection(db, "officers"), orderBy("badgeNumber")), (snap) => {
+      const visible = [];
+      snap.forEach((d) => {
+        const data = d.data();
+        if (data.hiddenFromDispatch === true || data.suspended === true) return;
+        visible.push(data);
+      });
 
-  const q = query(collection(db, "officers"), orderBy("badgeNumber"));
-  unsubscribeOfficers = onSnapshot(q, (snapshot) => {
-    const officers = [];
-    snapshot.forEach((d) => officers.push(d.data()));
+      const onDuty = visible.filter((o) => o.status && o.status !== "10-7");
+      const emerg = visible.filter((o) => o.status === "10-99");
 
-    const onDuty = officers.filter((o) => o.status && o.status !== "10-7");
-    const emergencies = officers.filter((o) => o.status === "10-99");
+      const elOnDuty = document.getElementById("stat-onduty");
+      const elEmerg = document.getElementById("stat-emergencies");
+      const tbody = document.getElementById("live-units-tbody");
+      if (!tbody) return;
 
-    const statOnDuty = document.getElementById("stat-onduty");
-    const statTotal = document.getElementById("stat-total");
-    const statEmerg = document.getElementById("stat-emergencies");
-    const tbody = document.getElementById("live-units-tbody");
+      elOnDuty.textContent = onDuty.length;
+      elEmerg.textContent = emerg.length;
 
-    if (!tbody) return;
+      if (visible.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color: var(--text-secondary);">Aucune unité visible actuellement.</td></tr>`;
+        return;
+      }
 
-    statOnDuty.textContent = onDuty.length;
-    statTotal.textContent = officers.length;
-    statEmerg.textContent = emergencies.length;
+      visible.sort((a, b) => {
+        const score = (s) => (s === "10-99" ? 0 : s === "10-7" ? 2 : 1);
+        return score(a.status) - score(b.status);
+      });
 
-    if (officers.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color: var(--text-secondary);">Aucun officier enregistré.</td></tr>`;
-      return;
-    }
+      tbody.innerHTML = visible.map((off) => {
+        const rank = getRankById(off.rankId);
+        const st = RADIO_STATUSES.find((s) => s.code === off.status) || RADIO_STATUSES[3];
+        const roleBadges = (off.roles || []).map((rId) => {
+          const rObj = ctx.roles.find((x) => x.id === rId);
+          return rObj ? `<span class="role-chip" style="color:${rObj.color}; border-color:${rObj.color}55;">${escapeHtml(rObj.label)}</span>` : "";
+        }).join(" ");
 
-    // Trier : urgences d'abord, puis en service, puis hors service
-    officers.sort((a, b) => {
-      const score = (s) => (s === "10-99" ? 0 : s === "10-7" ? 2 : 1);
-      return score(a.status) - score(b.status);
-    });
+        return `
+          <tr>
+            <td><strong>${escapeHtml(off.callsign || "-")}</strong></td>
+            <td><span class="badge-pill">#${escapeHtml(off.badgeNumber)}</span></td>
+            <td>${escapeHtml(off.firstName)} ${escapeHtml(off.lastName)}</td>
+            <td>${escapeHtml(rank.label)}</td>
+            <td>${roleBadges || '<span style="color:var(--text-muted);">—</span>'}</td>
+            <td>
+              <span class="status-badge status-${st.color}">
+                <span class="status-dot"></span>${escapeHtml(st.label)}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    })
+  );
 
-    tbody.innerHTML = officers.map((off) => {
-      const rank = getRankById(off.rankId);
-      const st = RADIO_STATUSES.find((s) => s.code === off.status) || RADIO_STATUSES[3];
-      return `
-        <tr>
-          <td><strong>${escapeHtml(off.callsign || "-")}</strong></td>
-          <td><span class="badge-pill">#${escapeHtml(off.badgeNumber)}</span></td>
-          <td>${escapeHtml(off.firstName)} ${escapeHtml(off.lastName)}</td>
-          <td>${escapeHtml(rank.label)}</td>
-          <td>
-            <span class="status-badge status-${st.color}">
-              <span class="status-dot"></span>
-              ${escapeHtml(st.label)}
-            </span>
-          </td>
-        </tr>
-      `;
-    }).join("");
-  });
+  // 2. Appels 911 actifs
+  unsubs.push(
+    onSnapshot(query(collection(db, "dispatch_calls"), where("status", "==", "open")), (snap) => {
+      const el = document.getElementById("stat-calls");
+      if (el) el.textContent = snap.size;
+    })
+  );
+
+  // 3. Citoyens avec mandat/BOLO actif
+  unsubs.push(
+    onSnapshot(query(collection(db, "citizens"), where("wanted", "==", true)), (snap) => {
+      const el = document.getElementById("stat-warrants");
+      if (el) el.textContent = snap.size;
+    })
+  );
 }
 
 export function cleanupDashboard() {
-  if (unsubscribeOfficers) {
-    unsubscribeOfficers();
-    unsubscribeOfficers = null;
-  }
-}
-
-function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  unsubs.forEach((u) => u && u());
+  unsubs = [];
 }

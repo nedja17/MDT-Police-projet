@@ -1,23 +1,34 @@
-// Module Administration : Gestion des effectifs et des grades (Command+)
+// Module 8 : Panneau Direction & Super-Admin (Visible UNIQUEMENT par le plus haut grade / Admin)
 import { db } from "../config/firebase.js";
-import { LSPD_RANKS, hasPermission } from "../config/ranks.js";
-import { showToast } from "../core/auth.js";
+import {
+  LSPD_RANKS,
+  DEPARTMENTS,
+  MDT_TABS,
+  MDT_ACTIONS,
+  DEFAULT_PERMISSIONS,
+  isHighAdmin
+} from "../config/ranks.js";
+import { createOfficerAsAdmin, seedDefaultMdtData } from "../core/auth.js";
+import { escapeHtml, generatePassword, showToast } from "../core/utils.js";
 import {
   collection,
   getDocs,
   doc,
+  setDoc,
   updateDoc,
+  deleteDoc,
   orderBy,
-  query
+  query,
+  serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-export async function renderAdmin(container, currentOfficer) {
-  if (!hasPermission(currentOfficer, "admin")) {
+export async function renderAdmin(container, ctx) {
+  if (!isHighAdmin(ctx.officer)) {
     container.innerHTML = `
       <div class="panel">
-        <div class="placeholder-box">
-          <h3>Accès restreint — Command Staff uniquement</h3>
-          <p>Votre grade actuel ne dispose pas des accréditations nécessaires pour gérer les effectifs du LSPD.</p>
+        <div class="panel-body" style="text-align:center; padding:56px 20px;">
+          <h3>Accès strictement réservé à la Direction</h3>
+          <p style="color:var(--text-secondary); margin-top:8px;">Seul le plus haut grade (Chief of Police) ou un Super-Admin peut accéder à ce panneau.</p>
         </div>
       </div>
     `;
@@ -25,30 +36,250 @@ export async function renderAdmin(container, currentOfficer) {
   }
 
   container.innerHTML = `
-    <div class="panel">
-      <div class="panel-header">
-        <h3>Gestion des Effectifs & Grades LSPD</h3>
-        <button class="btn btn-secondary btn-sm" id="btn-refresh-roster">Actualiser</button>
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px;">
+      <div class="sub-tabs">
+        <button type="button" class="sub-tab active" data-admintab="accounts">Comptes & Rôles</button>
+        <button type="button" class="sub-tab" data-admintab="create">+ Créer un Officier</button>
+        <button type="button" class="sub-tab" data-admintab="permissions">Permissions par Grade</button>
+        <button type="button" class="sub-tab" data-admintab="roles">Gérer les Rôles Spéciaux</button>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Matricule</th>
-              <th>Nom</th>
-              <th>Indicatif</th>
-              <th>Grade</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="admin-roster-tbody">
-            <tr><td colspan="5" style="text-align:center; color: var(--text-secondary);">Chargement des effectifs...</td></tr>
-          </tbody>
-        </table>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="badge-pill purple">${ctx.officer.hiddenFromDispatch ? "MODE FANTÔME ACTIF" : "VISIBLE EN DISPATCH"}</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-my-ghost">
+          ${ctx.officer.hiddenFromDispatch ? "Devenir visible" : "Mode Fantôme"}
+        </button>
+      </div>
+    </div>
+
+    <!-- 1. GESTION DES COMPTES & ATTRIBUTION DE RÔLES -->
+    <div id="admin-tab-accounts">
+      <div class="panel">
+        <div class="panel-header">
+          <h3>Effectifs Complets (Comptes, Grades, Rôles & Mode Fantôme)</h3>
+          <div class="action-group">
+            <button class="btn btn-secondary btn-sm" id="btn-seed-data">Réinitialiser Manuel/Salons</button>
+            <button class="btn btn-secondary btn-sm" id="btn-refresh-roster">Actualiser</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Matricule</th>
+                <th>Officier</th>
+                <th>Indicatif</th>
+                <th>Dépt.</th>
+                <th>Grade</th>
+                <th>Rôles Spéciaux</th>
+                <th class="center">Admin</th>
+                <th class="center">Fantôme</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-roster-tbody">
+              <tr><td colspan="9" style="text-align:center; color:var(--text-secondary);">Chargement...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. CRÉER UN COMPTE OFFICIER SANS SE DÉCONNECTER -->
+    <div id="admin-tab-create" class="hidden">
+      <div class="panel" style="max-width:680px;">
+        <div class="panel-header"><h3>Créer un nouveau compte Officier</h3></div>
+        <div class="panel-body">
+          <div id="created-creds-box" class="alert-box success"></div>
+          <form id="admin-create-form">
+            <div class="form-row-3">
+              <div class="form-group"><label>Matricule</label><input type="text" id="new-badge" placeholder="Ex: 205" required /></div>
+              <div class="form-group"><label>Indicatif</label><input type="text" id="new-callsign" placeholder="Ex: 1-L-05" required /></div>
+              <div class="form-group">
+                <label>Département</label>
+                <select id="new-dept">
+                  <option value="LSPD">LSPD</option>
+                  <option value="LSSD">LSSD (Sheriff)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>Prénom</label><input type="text" id="new-fn" required /></div>
+              <div class="form-group"><label>Nom</label><input type="text" id="new-ln" required /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Grade initial</label>
+                <select id="new-rank">
+                  ${LSPD_RANKS.map((r) => `<option value="${r.id}">${r.label}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Mot de passe</label>
+                <div style="display:flex; gap:6px;">
+                  <input type="text" id="new-pass" value="${generatePassword(10)}" required minlength="6" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-gen-pass">Générer</button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Rôles spéciaux à attribuer</label>
+              <div class="checkbox-pills">
+                ${ctx.roles.map((r) => `
+                  <label class="checkbox-pill">
+                    <input type="checkbox" class="new-role-cb" value="${r.id}" />
+                    <span style="color:${r.color}; font-weight:600;">${escapeHtml(r.label)}</span>
+                  </label>
+                `).join("")}
+              </div>
+            </div>
+            <div class="form-group" style="display:flex; gap:18px;">
+              <label class="checkbox-pill"><input type="checkbox" id="new-isadmin" /> Accès Super-Admin</label>
+              <label class="checkbox-pill"><input type="checkbox" id="new-ghost" /> Mode Fantôme (Invisible)</label>
+            </div>
+            <button type="submit" class="btn btn-primary" id="btn-submit-new-off">Créer le compte immédiatement</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. MATRICE DES PERMISSIONS PAR GRADE -->
+    <div id="admin-tab-permissions" class="hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>Visibilité des Onglets & Droits par Grade</h3>
+            <div class="form-hint">Cochez ce que chaque grade peut voir. Les modifications s'appliquent en temps réel.</div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-save-matrix">Enregistrer la matrice</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Grade</th>
+                ${MDT_TABS.filter((t) => t.id !== "dashboard").map((t) => `<th class="center">${t.label}</th>`).join("")}
+                ${MDT_ACTIONS.map((a) => `<th class="center" style="color:var(--accent-gold);">${a.label}</th>`).join("")}
+              </tr>
+            </thead>
+            <tbody id="admin-matrix-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. GESTION DES RÔLES SPÉCIAUX -->
+    <div id="admin-tab-roles" class="hidden">
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-header"><h3>Créer un Rôle Spécial</h3></div>
+          <div class="panel-body">
+            <form id="create-role-form">
+              <div class="form-group"><label>Nom du rôle</label><input type="text" id="role-label" placeholder="Ex: Unité Hélico / Air-1" required /></div>
+              <div class="form-group"><label>Couleur (Hex)</label><input type="text" id="role-color" value="#38bdf8" /></div>
+              <div class="form-group">
+                <label>Onglets bonus débloqués par ce rôle</label>
+                <div class="checkbox-pills">
+                  ${MDT_TABS.filter((t) => t.id !== "dashboard").map((t) => `
+                    <label class="checkbox-pill"><input type="checkbox" class="role-bonus-tab" value="${t.id}" /> ${t.label}</label>
+                  `).join("")}
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Actions bonus débloquées</label>
+                <div class="checkbox-pills">
+                  ${MDT_ACTIONS.map((a) => `
+                    <label class="checkbox-pill"><input type="checkbox" class="role-bonus-act" value="${a.id}" /> ${a.label}</label>
+                  `).join("")}
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Ajouter le rôle</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><h3>Rôles existants</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Rôle</th><th>Onglets bonus</th><th>Actions bonus</th><th>Action</th></tr></thead>
+              <tbody id="roles-list-tbody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   `;
 
+  // Navigation sous-onglets
+  container.querySelectorAll(".sub-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      container.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const target = btn.dataset.admintab;
+      ["accounts", "create", "permissions", "roles"].forEach((id) => {
+        document.getElementById(`admin-tab-${id}`).classList.toggle("hidden", id !== target);
+      });
+    });
+  });
+
+  // Toggle Mode Fantôme personnel
+  document.getElementById("btn-toggle-my-ghost").addEventListener("click", async () => {
+    const nextVal = !ctx.officer.hiddenFromDispatch;
+    await updateDoc(doc(db, "officers", ctx.officer.uid), { hiddenFromDispatch: nextVal });
+    showToast(nextVal ? "Mode Fantôme activé (invisible)." : "Vous êtes visible sur le Dashboard.", "success");
+  });
+
+  // Seed manuel & salons par défaut
+  document.getElementById("btn-seed-data").addEventListener("click", async () => {
+    await seedDefaultMdtData();
+    showToast("Salons & Manuel LSPD par défaut restaurés.", "success");
+  });
+
+  // Générer mdp aléatoire
+  document.getElementById("btn-gen-pass").addEventListener("click", () => {
+    document.getElementById("new-pass").value = generatePassword(10);
+  });
+
+  // Créer un officier depuis le panneau Admin
+  document.getElementById("admin-create-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-submit-new-off");
+    const box = document.getElementById("created-creds-box");
+    btn.disabled = true;
+
+    const badgeNumber = document.getElementById("new-badge").value.trim();
+    const password = document.getElementById("new-pass").value.trim();
+    const roles = [];
+    container.querySelectorAll(".new-role-cb:checked").forEach((cb) => roles.push(cb.value));
+
+    try {
+      await createOfficerAsAdmin({
+        badgeNumber,
+        callsign: document.getElementById("new-callsign").value.trim(),
+        department: document.getElementById("new-dept").value,
+        firstName: document.getElementById("new-fn").value.trim(),
+        lastName: document.getElementById("new-ln").value.trim(),
+        rankId: document.getElementById("new-rank").value,
+        password,
+        roles,
+        isAdmin: document.getElementById("new-isadmin").checked,
+        hiddenFromDispatch: document.getElementById("new-ghost").checked
+      });
+      box.innerHTML = `<strong>Compte créé !</strong> Identifiant (Matricule) : <strong>${escapeHtml(badgeNumber)}</strong> — Mot de passe : <strong>${escapeHtml(password)}</strong>`;
+      box.style.display = "block";
+      e.target.reset();
+      document.getElementById("new-pass").value = generatePassword(10);
+      showToast(`Compte #${badgeNumber} créé avec succès.`, "success");
+      await loadRoster();
+    } catch (err) {
+      console.error(err);
+      showToast("Erreur : " + err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Charger les comptes
   const loadRoster = async () => {
     const tbody = document.getElementById("admin-roster-tbody");
     const snap = await getDocs(query(collection(db, "officers"), orderBy("badgeNumber")));
@@ -56,24 +287,37 @@ export async function renderAdmin(container, currentOfficer) {
 
     snap.forEach((docSnap) => {
       const off = docSnap.data();
-      const options = LSPD_RANKS.map(
-        (r) => `<option value="${r.id}" ${off.rankId === r.id ? "selected" : ""}>${r.label}</option>`
-      ).join("");
+      const isSelf = off.uid === ctx.officer.uid;
+      const offRoles = Array.isArray(off.roles) ? off.roles : [];
+
+      const rankOpts = LSPD_RANKS.map((r) => `<option value="${r.id}" ${off.rankId === r.id ? "selected" : ""}>${r.label}</option>`).join("");
+      const deptOpts = Object.values(DEPARTMENTS).map((d) => `<option value="${d.id}" ${(off.department || "LSPD") === d.id ? "selected" : ""}>${d.shortName}</option>`).join("");
+
+      const rolesCheckboxes = ctx.roles.map((r) => `
+        <label style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; font-size:0.72rem; text-transform:none; cursor:pointer; color:${r.color};">
+          <input type="checkbox" class="off-role-cb" data-uid="${off.uid}" value="${r.id}" ${offRoles.includes(r.id) ? "checked" : ""} style="width:13px; height:13px;" />
+          ${escapeHtml(r.label.split(" ")[0])}
+        </label>
+      `).join("");
 
       rows.push(`
-        <tr>
-          <td><span class="badge-pill">#${off.badgeNumber}</span></td>
-          <td>${off.firstName} ${off.lastName}</td>
+        <tr style="${off.suspended ? "opacity:0.6;" : ""}">
+          <td><span class="badge-pill">#${escapeHtml(off.badgeNumber)}</span></td>
+          <td><strong>${escapeHtml(off.firstName)} ${escapeHtml(off.lastName)}</strong> ${off.suspended ? '<span class="badge-pill red">SUSPENDU</span>' : ""}</td>
+          <td><input type="text" class="callsign-input" data-uid="${off.uid}" value="${escapeHtml(off.callsign || "")}" style="max-width:95px; padding:5px 7px;" /></td>
+          <td><select class="dept-select" data-uid="${off.uid}" style="max-width:85px; padding:5px 7px;">${deptOpts}</select></td>
+          <td><select class="rank-select" data-uid="${off.uid}" style="max-width:170px; padding:5px 7px;">${rankOpts}</select></td>
+          <td style="min-width:190px;">${rolesCheckboxes}</td>
+          <td class="center"><input type="checkbox" class="admin-check" data-uid="${off.uid}" ${off.isAdmin ? "checked" : ""} ${isSelf ? "disabled" : ""} /></td>
+          <td class="center"><input type="checkbox" class="ghost-check" data-uid="${off.uid}" ${off.hiddenFromDispatch ? "checked" : ""} /></td>
           <td>
-            <input type="text" class="callsign-input" data-uid="${off.uid}" value="${off.callsign || ""}" style="max-width: 130px; padding: 6px 8px;">
-          </td>
-          <td>
-            <select class="rank-select" data-uid="${off.uid}" style="max-width: 210px; padding: 6px 8px;">
-              ${options}
-            </select>
-          </td>
-          <td>
-            <button class="btn btn-primary btn-sm btn-save-officer" data-uid="${off.uid}">Enregistrer</button>
+            <div class="action-group">
+              <button class="btn btn-primary btn-sm btn-save-off" data-uid="${off.uid}">Sauver</button>
+              ${!isSelf ? `
+                <button class="btn btn-warning btn-sm btn-susp-off" data-uid="${off.uid}" data-susp="${Boolean(off.suspended)}">${off.suspended ? "Réact." : "Susp."}</button>
+                <button class="btn btn-danger btn-sm btn-del-off" data-uid="${off.uid}" data-name="${escapeHtml(off.firstName + " " + off.lastName)}">Suppr.</button>
+              ` : ""}
+            </div>
           </td>
         </tr>
       `);
@@ -81,26 +325,113 @@ export async function renderAdmin(container, currentOfficer) {
 
     tbody.innerHTML = rows.join("");
 
-    tbody.querySelectorAll(".btn-save-officer").forEach((btn) => {
+    tbody.querySelectorAll(".btn-save-off").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const uid = btn.dataset.uid;
-        const rankId = tbody.querySelector(`.rank-select[data-uid="${uid}"]`).value;
-        const callsign = tbody.querySelector(`.callsign-input[data-uid="${uid}"]`).value.trim().toUpperCase();
+        const selectedRoles = [];
+        tbody.querySelectorAll(`.off-role-cb[data-uid="${uid}"]:checked`).forEach((cb) => selectedRoles.push(cb.value));
 
-        btn.disabled = true;
-        try {
-          await updateDoc(doc(db, "officers", uid), { rankId, callsign });
-          showToast("Profil de l'officier mis à jour.", "success");
-        } catch (err) {
-          console.error(err);
-          showToast("Erreur lors de la mise à jour.", "error");
-        } finally {
-          btn.disabled = false;
-        }
+        await updateDoc(doc(db, "officers", uid), {
+          callsign: tbody.querySelector(`.callsign-input[data-uid="${uid}"]`).value.trim().toUpperCase(),
+          department: tbody.querySelector(`.dept-select[data-uid="${uid}"]`).value,
+          rankId: tbody.querySelector(`.rank-select[data-uid="${uid}"]`).value,
+          roles: selectedRoles,
+          isAdmin: tbody.querySelector(`.admin-check[data-uid="${uid}"]`).checked,
+          hiddenFromDispatch: tbody.querySelector(`.ghost-check[data-uid="${uid}"]`).checked
+        });
+        showToast("Compte & rôles mis à jour en temps réel !", "success");
+      });
+    });
+
+    tbody.querySelectorAll(".btn-susp-off").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const susp = btn.dataset.susp === "true";
+        await updateDoc(doc(db, "officers", btn.dataset.uid), { suspended: !susp });
+        showToast(susp ? "Compte réactivé." : "Compte suspendu.", "success");
+        await loadRoster();
+      });
+    });
+
+    tbody.querySelectorAll(".btn-del-off").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!confirm(`Supprimer la fiche de ${btn.dataset.name} ?`)) return;
+        await deleteDoc(doc(db, "officers", btn.dataset.uid));
+        showToast("Fiche supprimée.", "success");
+        await loadRoster();
       });
     });
   };
 
+  // Matrice des permissions
+  const buildMatrix = () => {
+    const tbody = document.getElementById("admin-matrix-tbody");
+    const matrix = ctx.permMatrix || DEFAULT_PERMISSIONS;
+    const tabs = MDT_TABS.filter((t) => t.id !== "dashboard");
+
+    tbody.innerHTML = LSPD_RANKS.map((rank) => {
+      const rp = matrix[rank.id] || DEFAULT_PERMISSIONS[rank.id];
+      return `
+        <tr>
+          <td><strong>${rank.label}</strong> <span class="badge-pill">${rank.badge}</span></td>
+          ${tabs.map((t) => `<td class="center"><input type="checkbox" class="perm-tab-cb" data-rank="${rank.id}" data-tab="${t.id}" ${rp?.tabs?.[t.id] ? "checked" : ""} /></td>`).join("")}
+          ${MDT_ACTIONS.map((a) => `<td class="center"><input type="checkbox" class="perm-act-cb" data-rank="${rank.id}" data-act="${a.id}" ${rp?.actions?.[a.id] ? "checked" : ""} /></td>`).join("")}
+        </tr>
+      `;
+    }).join("");
+  };
+
+  document.getElementById("btn-save-matrix").addEventListener("click", async () => {
+    const newMatrix = {};
+    LSPD_RANKS.forEach((r) => { newMatrix[r.id] = { tabs: { dashboard: true }, actions: {} }; });
+    container.querySelectorAll(".perm-tab-cb").forEach((cb) => { newMatrix[cb.dataset.rank].tabs[cb.dataset.tab] = cb.checked; });
+    container.querySelectorAll(".perm-act-cb").forEach((cb) => { newMatrix[cb.dataset.rank].actions[cb.dataset.act] = cb.checked; });
+
+    await setDoc(doc(db, "settings", "permissions"), {
+      matrix: newMatrix,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    showToast("Matrice des permissions enregistrée !", "success");
+  });
+
+  // Liste des rôles spéciaux
+  const renderRolesTable = () => {
+    const tbody = document.getElementById("roles-list-tbody");
+    tbody.innerHTML = ctx.roles.map((r) => `
+      <tr>
+        <td><span class="role-chip" style="color:${r.color}; border-color:${r.color}55;">${escapeHtml(r.label)}</span></td>
+        <td style="font-size:0.78rem;">${(r.bonusTabs || []).join(", ") || "—"}</td>
+        <td style="font-size:0.78rem;">${(r.bonusActions || []).join(", ") || "—"}</td>
+        <td><button class="btn btn-danger btn-sm btn-del-role" data-id="${r.id}">Suppr.</button></td>
+      </tr>
+    `).join("");
+
+    tbody.querySelectorAll(".btn-del-role").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const nextRoles = ctx.roles.filter((r) => r.id !== btn.dataset.id);
+        await setDoc(doc(db, "settings", "permissions"), { roles: nextRoles, updatedAt: serverTimestamp() }, { merge: true });
+        showToast("Rôle supprimé.", "success");
+      });
+    });
+  };
+
+  document.getElementById("create-role-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const label = document.getElementById("role-label").value.trim();
+    const id = label.toLowerCase().replace(/[^a-z0-9]/g, "_").slice(0, 20);
+    const color = document.getElementById("role-color").value.trim() || "#38bdf8";
+    const bonusTabs = [];
+    const bonusActions = [];
+    container.querySelectorAll(".role-bonus-tab:checked").forEach((cb) => bonusTabs.push(cb.value));
+    container.querySelectorAll(".role-bonus-act:checked").forEach((cb) => bonusActions.push(cb.value));
+
+    const nextRoles = [...ctx.roles.filter((r) => r.id !== id), { id, label, color, bonusTabs, bonusActions }];
+    await setDoc(doc(db, "settings", "permissions"), { roles: nextRoles, updatedAt: serverTimestamp() }, { merge: true });
+    e.target.reset();
+    showToast(`Rôle "${label}" créé !`, "success");
+  });
+
   document.getElementById("btn-refresh-roster").addEventListener("click", loadRoster);
+  buildMatrix();
+  renderRolesTable();
   await loadRoster();
 }

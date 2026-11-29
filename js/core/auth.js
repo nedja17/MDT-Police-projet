@@ -1,5 +1,11 @@
-// Gestion de l'authentification, des profils officiers et des notifications
-import { auth, db } from "../config/firebase.js";
+// Authentification, Création de comptes par l'Admin & Synchronisation Temps Réel
+import { auth, db, getSecondaryAuth } from "../config/firebase.js";
+import {
+  DEFAULT_PERMISSIONS,
+  DEFAULT_ROLES,
+  DEFAULT_CHANNELS,
+  DEFAULT_MANUAL_SECTIONS
+} from "../config/ranks.js";
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -11,6 +17,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  onSnapshot,
   collection,
   getDocs,
   limit,
@@ -18,10 +25,6 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-/**
- * Permet de se connecter soit avec un matricule (ex: "402" -> "402@lspd.mdt")
- * soit avec une adresse email complète.
- */
 export function normalizeIdentifier(identifier) {
   const clean = identifier.trim().toLowerCase();
   if (clean.includes("@")) return clean;
@@ -31,9 +34,21 @@ export function normalizeIdentifier(identifier) {
 export async function loginOfficer(identifier, password) {
   const email = normalizeIdentifier(identifier);
   const cred = await signInWithEmailAndPassword(auth, email, password);
+  const snap = await getDoc(doc(db, "officers", cred.user.uid));
+
+  if (!snap.exists()) {
+    await signOut(auth);
+    throw new Error("Ce compte n'a pas de fiche officier active dans le MDT.");
+  }
+  if (snap.data().suspended) {
+    await signOut(auth);
+    throw new Error("Votre accès au MDT a été suspendu par la Direction.");
+  }
+
   await updateDoc(doc(db, "officers", cred.user.uid), {
     lastSeen: serverTimestamp()
   }).catch(() => {});
+
   return cred.user;
 }
 
@@ -41,9 +56,8 @@ export async function registerOfficer({ badgeNumber, firstName, lastName, callsi
   const cleanBadge = badgeNumber.trim();
   const email = normalizeIdentifier(cleanBadge);
 
-  // Vérifier si c'est le tout premier compte du MDT -> Chief of Police auto
   const existingSnap = await getDocs(query(collection(db, "officers"), limit(1)));
-  const isFirstOfficer = existingSnap.empty;
+  const isFirst = existingSnap.empty;
 
   const cred = await createUserWithEmailAndPassword(auth, email, password);
 
@@ -54,14 +68,85 @@ export async function registerOfficer({ badgeNumber, firstName, lastName, callsi
     lastName: lastName.trim(),
     callsign: (callsign || `1-A-${cleanBadge}`).trim().toUpperCase(),
     department: "LSPD",
-    rankId: isFirstOfficer ? "chief" : "cadet",
+    rankId: isFirst ? "chief" : "rookie",
+    roles: [],
+    isAdmin: isFirst,
+    hiddenFromDispatch: isFirst,
+    suspended: false,
     status: "10-7",
     createdAt: serverTimestamp(),
     lastSeen: serverTimestamp()
   };
 
   await setDoc(doc(db, "officers", cred.user.uid), profile);
-  return { user: cred.user, profile, isFirstOfficer };
+
+  if (isFirst) {
+    await seedDefaultMdtData();
+  }
+
+  return { user: cred.user, profile, isFirst };
+}
+
+/**
+ * Permet au Chief / Super-Admin de créer un compte officier sans être déconnecté
+ */
+export async function createOfficerAsAdmin({
+  badgeNumber, firstName, lastName, callsign, password,
+  rankId = "rookie", department = "LSPD", roles = [],
+  isAdmin = false, hiddenFromDispatch = false
+}) {
+  const cleanBadge = badgeNumber.trim();
+  const email = normalizeIdentifier(cleanBadge);
+  const secAuth = getSecondaryAuth();
+
+  const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+  const uid = cred.user.uid;
+
+  const profile = {
+    uid,
+    badgeNumber: cleanBadge,
+    firstName: firstName.trim(),
+    lastName: lastName.trim(),
+    callsign: (callsign || `1-A-${cleanBadge}`).trim().toUpperCase(),
+    department,
+    rankId,
+    roles,
+    isAdmin,
+    hiddenFromDispatch,
+    suspended: false,
+    status: "10-7",
+    createdAt: serverTimestamp(),
+    lastSeen: serverTimestamp()
+  };
+
+  await setDoc(doc(db, "officers", uid), profile);
+  await signOut(secAuth);
+  return profile;
+}
+
+/**
+ * Initialise les permissions, rôles, salons par grade et manuel LSPD dans Firestore
+ */
+export async function seedDefaultMdtData() {
+  await setDoc(doc(db, "settings", "permissions"), {
+    matrix: DEFAULT_PERMISSIONS,
+    roles: DEFAULT_ROLES,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+
+  for (const ch of DEFAULT_CHANNELS) {
+    await setDoc(doc(db, "channels", ch.id), {
+      ...ch,
+      createdAt: serverTimestamp()
+    }, { merge: true });
+  }
+
+  for (const sec of DEFAULT_MANUAL_SECTIONS) {
+    await setDoc(doc(db, "manual", sec.id), {
+      ...sec,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  }
 }
 
 export async function logoutOfficer(uid) {
@@ -82,33 +167,52 @@ export async function updateOfficerStatus(uid, newStatus) {
   });
 }
 
-export function requireAuth(onReady) {
-  onAuthStateChanged(auth, async (user) => {
+/**
+ * Écoute en temps réel : Auth + Profil Officier + Matrice Permissions & Rôles
+ */
+export function requireAuthLive(onUpdate) {
+  let unsubProfile = null;
+  let unsubPerms = null;
+
+  onAuthStateChanged(auth, (user) => {
+    if (unsubProfile) unsubProfile();
+    if (unsubPerms) unsubPerms();
+
     if (!user) {
       window.location.href = "index.html";
       return;
     }
-    const snap = await getDoc(doc(db, "officers", user.uid));
-    if (!snap.exists()) {
-      await signOut(auth);
-      window.location.href = "index.html";
-      return;
-    }
-    onReady(user, snap.data());
-  });
-}
 
-export function showToast(message, type = "info") {
-  let container = document.getElementById("toast-container");
-  if (!container) {
-    container = document.createElement("div");
-    container.id = "toast-container";
-    container.className = "toast-container";
-    document.body.appendChild(container);
-  }
-  const toast = document.createElement("div");
-  toast.className = `toast ${type}`;
-  toast.textContent = message;
-  container.appendChild(toast);
-  setTimeout(() => toast.remove(), 3500);
+    let currentProfile = null;
+    let currentMatrix = DEFAULT_PERMISSIONS;
+    let currentRoles = DEFAULT_ROLES;
+
+    const emit = () => {
+      if (currentProfile) {
+        onUpdate(user, currentProfile, currentMatrix, currentRoles);
+      }
+    };
+
+    unsubProfile = onSnapshot(doc(db, "officers", user.uid), async (snap) => {
+      if (!snap.exists() || snap.data().suspended) {
+        await signOut(auth);
+        window.location.href = "index.html";
+        return;
+      }
+      currentProfile = snap.data();
+      emit();
+    });
+
+    unsubPerms = onSnapshot(doc(db, "settings", "permissions"), (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        currentMatrix = d.matrix || DEFAULT_PERMISSIONS;
+        currentRoles = d.roles || DEFAULT_ROLES;
+      } else {
+        currentMatrix = DEFAULT_PERMISSIONS;
+        currentRoles = DEFAULT_ROLES;
+      }
+      emit();
+    });
+  });
 }

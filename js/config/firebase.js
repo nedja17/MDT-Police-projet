@@ -3,7 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyD5I3jzYWBU9rPt_14q_CDm7WtT3abK6Gc",
   authDomain: "mdt-police-projet.firebaseapp.com",
   projectId: "mdt-police-projet",
@@ -16,3 +16,12 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+
+// Instance secondaire utilisée par le Super-Admin pour créer des comptes sans être déconnecté
+let secondaryApp = null;
+export function getSecondaryAuth() {
+  if (!secondaryApp) {
+    secondaryApp = initializeApp(firebaseConfig, "AdminUserCreator");
+  }
+  return getAuth(secondaryApp);
+}
