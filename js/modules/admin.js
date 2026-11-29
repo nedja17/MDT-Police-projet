@@ -58,6 +58,15 @@ export async function renderAdmin(container, ctx) {
         <div class="panel-header">
           <h3>Effectifs Complets (Comptes, Grades, Rôles & Mode Fantôme)</h3>
           <div class="action-group">
+            <input type="text" id="roster-search" placeholder="Rechercher nom, matricule..." style="max-width:200px; padding:6px 10px; font-size:0.8rem;" />
+            <select id="roster-sort" style="max-width:190px; padding:6px 10px; font-size:0.8rem;">
+              <option value="rank_desc">Trier : Grade (Haut → Bas)</option>
+              <option value="rank_asc">Trier : Grade (Bas → Haut)</option>
+              <option value="name_asc">Trier : Nom (A → Z)</option>
+              <option value="name_desc">Trier : Nom (Z → A)</option>
+              <option value="badge_asc">Trier : Matricule (0 → 9)</option>
+              <option value="dept_asc">Trier : Département</option>
+            </select>
             <button class="btn btn-secondary btn-sm" id="btn-seed-data">Réinitialiser Manuel/Salons</button>
             <button class="btn btn-secondary btn-sm" id="btn-refresh-roster">Actualiser</button>
           </div>
@@ -321,14 +330,51 @@ export async function renderAdmin(container, ctx) {
     }
   });
 
-  // Charger les comptes
-  const loadRoster = async () => {
+  // Charger, filtrer et trier les comptes
+  let rosterCache = [];
+
+  const renderRosterRows = () => {
     const tbody = document.getElementById("admin-roster-tbody");
-    const snap = await getDocs(query(collection(db, "officers"), orderBy("badgeNumber")));
+    if (!tbody) return;
+
+    const searchVal = (document.getElementById("roster-search")?.value || "").trim().toLowerCase();
+    const sortVal = document.getElementById("roster-sort")?.value || "rank_desc";
+
+    const getLvl = (rankId) => {
+      const r = ctx.ranks.find((x) => x.id === rankId);
+      return r ? r.level : 0;
+    };
+
+    const filtered = rosterCache.filter((off) =>
+      `${off.badgeNumber} ${off.firstName} ${off.lastName} ${off.callsign || ""} ${off.department || ""}`.toLowerCase().includes(searchVal)
+    );
+
+    filtered.sort((a, b) => {
+      switch (sortVal) {
+        case "rank_desc":
+          return getLvl(b.rankId) - getLvl(a.rankId) || String(a.lastName).localeCompare(String(b.lastName));
+        case "rank_asc":
+          return getLvl(a.rankId) - getLvl(b.rankId) || String(a.lastName).localeCompare(String(b.lastName));
+        case "name_asc":
+          return `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`);
+        case "name_desc":
+          return `${b.lastName} ${b.firstName}`.localeCompare(`${a.lastName} ${a.firstName}`);
+        case "dept_asc":
+          return String(a.department || "LSPD").localeCompare(String(b.department || "LSPD")) || getLvl(b.rankId) - getLvl(a.rankId);
+        case "badge_asc":
+        default:
+          return String(a.badgeNumber).localeCompare(String(b.badgeNumber), undefined, { numeric: true });
+      }
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--text-secondary);">Aucun officier trouvé.</td></tr>`;
+      return;
+    }
+
     const rows = [];
 
-    snap.forEach((docSnap) => {
-      const off = docSnap.data();
+    filtered.forEach((off) => {
       const isSelf = off.uid === ctx.officer.uid;
       const offRoles = Array.isArray(off.roles) ? off.roles : [];
 
@@ -404,6 +450,16 @@ export async function renderAdmin(container, ctx) {
     });
   };
 
+  const loadRoster = async () => {
+    const snap = await getDocs(query(collection(db, "officers"), orderBy("badgeNumber")));
+    rosterCache = [];
+    snap.forEach((docSnap) => rosterCache.push(docSnap.data()));
+    renderRosterRows();
+  };
+
+  document.getElementById("roster-search").addEventListener("input", renderRosterRows);
+  document.getElementById("roster-sort").addEventListener("change", renderRosterRows);
+
   // Matrice des permissions
   const buildMatrix = () => {
     const tbody = document.getElementById("admin-matrix-tbody");
@@ -472,22 +528,52 @@ export async function renderAdmin(container, ctx) {
     showToast(`Rôle "${label}" créé !`, "success");
   });
 
-  // Liste & Création des Grades personnalisés
+  // Liste, Édition & Création des Grades personnalisés
   const renderRanksTable = () => {
     const tbody = document.getElementById("ranks-list-tbody");
     const sorted = [...ctx.ranks].sort((a, b) => a.level - b.level);
     tbody.innerHTML = sorted.map((r) => `
       <tr>
-        <td><strong>${r.level}</strong></td>
-        <td><span class="badge-pill">${escapeHtml(r.badge)}</span></td>
-        <td><strong>${escapeHtml(r.label)}</strong></td>
+        <td style="width:80px;">
+          <input type="number" class="edit-rank-level" data-id="${r.id}" value="${r.level}" min="1" max="10" style="padding:5px 7px; width:65px;" ${r.id === "chief" || r.id === "rookie" ? "disabled" : ""} />
+        </td>
+        <td style="width:110px;">
+          <input type="text" class="edit-rank-badge" data-id="${r.id}" value="${escapeHtml(r.badge)}" maxlength="8" style="padding:5px 7px; width:90px;" />
+        </td>
         <td>
-          ${r.id === "chief" || r.id === "rookie"
-            ? `<span style="font-size:0.74rem; color:var(--text-muted);">Grade système</span>`
-            : `<button class="btn btn-danger btn-sm btn-del-rank" data-id="${r.id}">Suppr.</button>`}
+          <input type="text" class="edit-rank-label" data-id="${r.id}" value="${escapeHtml(r.label)}" style="padding:5px 8px;" />
+        </td>
+        <td>
+          <div class="action-group">
+            <button class="btn btn-primary btn-sm btn-save-rank" data-id="${r.id}">Sauver</button>
+            ${r.id === "chief" || r.id === "rookie"
+              ? `<span style="font-size:0.72rem; color:var(--text-muted);">Système</span>`
+              : `<button class="btn btn-danger btn-sm btn-del-rank" data-id="${r.id}">Suppr.</button>`}
+          </div>
         </td>
       </tr>
     `).join("");
+
+    tbody.querySelectorAll(".btn-save-rank").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.id;
+        const newLabel = tbody.querySelector(`.edit-rank-label[data-id="${id}"]`).value.trim();
+        const newBadge = tbody.querySelector(`.edit-rank-badge[data-id="${id}"]`).value.trim().toUpperCase();
+        const newLevel = Number(tbody.querySelector(`.edit-rank-level[data-id="${id}"]`).value || 1);
+
+        if (!newLabel || !newBadge) {
+          showToast("Le nom et le badge du grade sont obligatoires.", "error");
+          return;
+        }
+
+        const nextRanks = ctx.ranks
+          .map((r) => (r.id === id ? { ...r, label: newLabel, badge: newBadge, level: newLevel } : r))
+          .sort((a, b) => a.level - b.level);
+
+        await setDoc(doc(db, "settings", "permissions"), { ranks: nextRanks, updatedAt: serverTimestamp() }, { merge: true });
+        showToast(`Grade "${newLabel}" mis à jour partout dans le MDT !`, "success");
+      });
+    });
 
     tbody.querySelectorAll(".btn-del-rank").forEach((btn) => {
       btn.addEventListener("click", async () => {
