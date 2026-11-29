@@ -103,11 +103,11 @@ export const DEFAULT_PERMISSIONS = {
 };
 
 export const RADIO_STATUSES = [
-  { code: "10-8",  label: "10-8 | En patrouille",     color: "green" },
-  { code: "10-6",  label: "10-6 | Occupé / Inter",    color: "amber" },
-  { code: "10-15", label: "10-15 | Transport suspect",color: "blue"  },
-  { code: "10-7",  label: "10-7 | Hors service",      color: "gray"  },
-  { code: "10-99", label: "10-99 | URGENCE AGENT",    color: "red"   }
+  { code: "10-8",    label: "10-8 | En patrouille",       color: "green" },
+  { code: "10-6",    label: "10-6 | Occupé / Inter",      color: "amber" },
+  { code: "10-15",   label: "10-15 | Transport suspect",  color: "blue"  },
+  { code: "10-10",   label: "10-10 | Fin de service",     color: "gray"  },
+  { code: "Code 99", label: "Code 99 | Officier à terre", color: "red"   }
 ];
 
 export const PENAL_CODE = [
@@ -143,64 +143,126 @@ export const DEFAULT_MANUAL_SECTIONS = [
   {
     id: "codes-radio",
     order: 1,
-    title: "1. Codes Radio (10-Codes) & Codes de Réponse",
+    title: "1. Codes Radio, Codes 10 & Codes de Situation (LSPD / BCSO)",
     category: "Communications",
-    content: `=== 10-CODES ESSENTIELS ===
-10-4  : Bien reçu / Affirmatif
-10-6  : Occupé / Indisponible
-10-7  : Fin de service / Hors service
-10-8  : En service / Disponible en patrouille
-10-10 : Fin d'intervention
-10-15 : Suspect en garde à vue / Transport au poste
-10-20 : Position actuelle
-10-32 : Demande de renforts
-10-50 : Accident de la circulation
-10-70 : Course-poursuite en cours
-10-99 : URGENCE ABSOLUE — Agent en danger / À terre
+    content: `=== CODES D'INTERVENTION (DISPATCH) ===
+10-31 : Tirs d'arme à feu / Coup de feu
+10-37 : Cambriolage
+10-38 : Contrôle routier / Traffic stop
+10-40 : Braquage de supérette
+10-50 : Accident
+10-56 : Refus d'obtempérer
+10-57 : Délit de fuite
+10-59 : Vol de véhicule
+10-60 : Vente de drogue
+10-61 : Braquage d'ATM
+10-62 : Vol de véhicule à main armée
+10-82 : Vol de sac à main
+10-91 : Braquage de banque (Fleeca)
+10-92 : Braquage de bijouterie
 
-=== CODES DE RÉPONSE ===
-Code 1 : Intervention calme (pas de gyrophare, pas de sirène)
-Code 2 : Intervention urgente (gyrophares uniquement, sirène aux carrefours)
-Code 3 : Urgence vitale (gyrophares + sirènes en continu)
-Code 4 : Situation sous contrôle, plus besoin de renforts`
+=== ALERTES SPÉCIALES ===
+• Bracelet Électronique
+• Braquage Armurerie
+• Braquage de Galerie d'Art
+• Fourgon Blindé
+• Go-Fast
+
+=== CODES RADIO & STATUTS ===
+10-4  : Message reçu (copy)
+10-6  : Occupé / Indisponible
+10-8  : Prise de service / En patrouille
+10-10 : Fin de service / Hors service
+10-15 : Suspect arrêté, transport du suspect
+10-20 : Position actuelle (localisation)
+10-27 : Sujet recherché (mandat)
+ETA   : Estimation du temps d'arrivée
+
+=== CODES DE SITUATION & RENFORTS ===
+Code 2      : Demande de renfort légère (position)
+Code 3      : Demande de renfort urgente
+Code 4      : Situation stable, situation réglée
+Code 4 Adam : Suspect toujours en fuite, en recherche
+Code 5      : En surveillance dans une zone (préciser le lieu)
+Code 6      : Arrivé sur les lieux
+Code 99     : Officier à terre, toutes les unités demandées`
   },
   {
     id: "droits-miranda",
     order: 2,
     title: "2. Droits Miranda & Procédure d'Arrestation",
     category: "Procédures",
-    content: `=== DROITS MIRANDA (OBLIGATOIRES AVANT TOUT INTERROGATOIRE) ===
-« Vous avez le droit de garder le silence. Tout ce que vous direz pourra être et sera retenu contre vous devant une cour de justice. Vous avez le droit à un avocat. Si vous n'avez pas les moyens d'en engager un, un avocat vous sera commis d'office. Avez-vous bien compris vos droits ? »
+    content: `=== DROITS MIRANDA (VERSION RP FIVEM — À LIRE OBLIGATOIREMENT) ===
+« Monsieur / Madame, vous êtes en état d'arrestation. Vous avez le droit de garder le silence. Tout ce que vous direz pourra être et sera retenu contre vous devant une cour de justice. Vous avez le droit à un avocat. Si vous n'avez pas les moyens d'en engager un, un avocat vous sera commis d'office. Vous avez également le droit à des soins médicaux ainsi qu'à de la nourriture et de l'eau si vous en avez besoin. Avez-vous bien compris vos droits ? »
 
-=== ÉTAPES D'ARRESTATION ===
-1. Sécuriser la zone et menotter le suspect.
-2. Effectuer une palpation de sécurité (saisir armes et objets dangereux).
-3. Énoncer clairement les Droits Miranda.
-4. Vérifier l'identité dans le MDT (Citoyens & Casier + Mandats).
-5. Transporter en 10-15 au commissariat de Mission Row.
-6. Rédiger le rapport d'intervention complet dans le MDT avec le calculateur du Code Pénal.`
+⚠️ IMPORTANT : Si le suspect répond « Non » ou ne répond pas, relire les droits une deuxième fois (maximum 3 fois). Sans lecture des droits Miranda, la procédure peut être annulée par un avocat / juge.
+
+=== DÉROULEMENT D'UNE ARRESTATION ===
+1. Menotter le suspect et sécuriser le périmètre.
+2. Effectuer une palpation de sécurité (saisir armes, couteaux, moyens de communication).
+3. Lire clairement les Droits Miranda.
+4. Contrôler l'identité et vérifier le casier / les mandats dans le MDT.
+5. Annoncer le 10-15 à la radio et conduire le suspect en cellule (Mission Row).
+6. Rédiger le rapport d'intervention dans le MDT avec le calculateur du Code Pénal et saisir les preuves.`
+  },
+  {
+    id: "regle-cevital",
+    order: 3,
+    title: "3. Sécurité & Maniement des Armes — La Règle du CEVITAL",
+    category: "Armement",
+    content: `=== LES 7 ÉTAPES DU CEVITAL (PROCÉDURE DE TIR OBLIGATOIRE) ===
+
+• C – Certitude d’identification :
+  Être certain de l'objectif, de sa nature et de sa distance (règle de sécurité).
+
+• E – Élévation de l’arme :
+  Monter l'arme à deux mains rapidement jusqu'à la hauteur des yeux.
+
+• V – Visée :
+  Aligner les organes de visée (ou l'optique) sur la cible.
+
+• I – Index sur la détente :
+  Placer l'index sur la queue de détente et rattraper le jeu progressivement.
+
+• T – Tir :
+  Déclencher le coup en maintenant une action fluide sur la détente.
+
+• A – Analyse :
+  Analyser le résultat du tir, l'état de l'adversaire et contrôler l'arme.
+
+• L – Latéralité :
+  Regarder autour de soi pour vérifier l'environnement et la position des équipiers.`
   },
   {
     id: "traffic-stop",
-    order: 3,
-    title: "3. Contrôle Routier (Traffic Stop)",
+    order: 4,
+    title: "4. Contrôle Routier (10-38) & Felony Stop",
     category: "Terrain",
-    content: `1. Activer les gyrophares et signaler le contrôle à la radio (10-20, plaque, modèle, couleur, nombre d'occupants).
-2. Positionner le véhicule de patrouille en décalé vers la gauche pour créer un couloir de sécurité.
-3. Demander au conducteur de couper le moteur et de garder les mains sur le volant.
-4. Vérifier la plaque dans le MDT (Registre Armes & Véhicules) avant de quitter la voiture.
-5. Se présenter poliment (Grade, Nom, LSPD), indiquer le motif du contrôle et demander permis + papiers du véhicule.`
+    content: `=== CONTRÔLE ROUTIER CLASSIQUE (10-38) ===
+1. Allumer les gyrophares et annoncer le 10-38 à la radio : 10-20 (lieu), plaque (10-28), modèle, couleur et nombre d'occupants.
+2. Garer le véhicule de patrouille légèrement en décalé vers la gauche pour créer un couloir de sécurité.
+3. Demander au conducteur de couper le moteur et de laisser les mains visibles sur le volant.
+4. Vérifier la plaque dans le MDT (Registre Armes & Véhicules) avant de sortir.
+5. Se présenter (Grade, Nom, LSPD), annoncer le motif du contrôle et demander permis + papiers.
+
+=== FELONY STOP (CONTRÔLE À HAUT RISQUE / VÉHICULE VOLÉ OU ARMÉ) ===
+1. Ne JAMAIS s'approcher du véhicule seul : demander au moins 2 unités en renfort (10-32).
+2. Rester à couvert derrière les portières du véhicule de patrouille, armes pointées.
+3. Au mégaphone : demander au conducteur de couper le moteur, jeter les clés par la fenêtre, sortir les mains en l'air et reculer lentement vers la voix des officiers.
+4. Menotter les occupants un par un avant de sécuriser le véhicule.`
   },
   {
     id: "use-of-force",
-    order: 4,
-    title: "4. Échelle de la Force (Use of Force)",
+    order: 5,
+    title: "5. Échelle de la Force (Use of Force)",
     category: "Règlement",
-    content: `Niveau 1 : Présence policière et tenue réglementaire.
-Niveau 2 : Commandes verbales claires et fermes.
-Niveau 3 : Contrôle physique à mains nues (immobilisation).
-Niveau 4 : Armes intermédiaires (Matraque, Gaz lacrymogène, Taser X26).
-Niveau 5 : Force létale (Arme à feu) — UNIQUEMENT en cas de menace imminente de mort ou de blessure grave envers un civil ou un officier.`
+    content: `Tout officier doit adapter sa réponse de manière proportionnelle à la menace :
+
+Niveau 1 — Présence policière : Tenue réglementaire, véhicule sérigraphié, posture professionnelle.
+Niveau 2 — Commandes verbales : Sommations claires, fermes et audibles.
+Niveau 3 — Contrôle physique : Immobilisation à mains nues, clés de bras, menottage.
+Niveau 4 — Force intermédiaire : Matraque, gaz lacrymogène, Taser X26 (individu non coopératif ou dangereux sans arme létale).
+Niveau 5 — Force létale (Arme à feu) : UNIQUEMENT en cas de légitime défense face à une menace imminente de mort ou de blessure grave envers un civil ou un officier (appliquer strictement le CEVITAL).`
   }
 ];
 
