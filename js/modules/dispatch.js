@@ -208,8 +208,7 @@ function renderWeeklySummary() {
         <div class="section">
           <h2>${d.label} — WC : ${escapeHtml(data.watchCommander || "Non assigné")}</h2>
           ${data.notes ? `<div style="font-size:12px; margin-bottom:6px;"><em>Consignes : ${escapeHtml(data.notes)}</em></div>` : ""}
-          <div class="box">${units.length ? units.map((u) => `[${u.callsign}] ${formatUnitMembers(u).join(" + ")} — ${formatUnitVehicles(u).join(" / ")}`).join("
-") : "Aucun équipage planifié."}</div>
+          <div class="box">${units.length ? units.map((u) => `[${u.callsign}] ${formatUnitMembers(u).join(" + ")} — ${formatUnitVehicles(u).join(" / ")}`).join("\n") : "Aucun équipage planifié."}</div>
         </div>
       `;
     }).join("");
