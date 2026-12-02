@@ -591,6 +591,56 @@ export async function populateRealisticDatabase(onStatus) {
     ops.push({ ref: doc(db, "audit_logs", a.id), data: { ...a, actorUid: `seed_${a.actorBadge}`, createdAt: serverTimestamp() } });
   }
 
+
+  // 10. BLÂMES / AVERTISSEMENTS (RH) & ABSENCES LOA (v5.0)
+  const sampleDiscipline = [
+    { id: "disc_01", targetUid: "npc_officer_116", targetName: "Liam Delgado", targetBadge: "116", type: "Avertissement oral", reason: "Oubli d'annoncer le 10-38 à la radio lors d'un contrôle routier secteur Del Perro.", issuedBy: "Elena Reyes (#201)" },
+    { id: "disc_02", targetUid: "npc_officer_113", targetName: "Maya Kowalski", targetBadge: "113", type: "Félicitations / Médaille", reason: "Excellente gestion d'une prise d'otage sur la supérette d'Innocence Blvd, aucun blessé.", issuedBy: "Marcus Vance (#100)" },
+    { id: "disc_03", targetUid: "npc_officer_125", targetName: "Mason Sullivan", targetBadge: "125", type: "Blâme officiel", reason: "Non-respect de l'échelle de la force et conduite imprudente en Code 1.", issuedBy: "Marcus Vance (#100)" },
+    { id: "disc_04", targetUid: "seed_401", targetName: "Noah Brooks", targetBadge: "401", type: "Note de suivi", reason: "Très bonne maîtrise du CEVITAL et des Droits Miranda. Prêt pour l'évaluation Police Officer I.", issuedBy: "Elena Reyes (#201)" }
+  ];
+  for (const d of sampleDiscipline) {
+    ops.push({ ref: doc(db, "discipline_records", d.id), data: { ...d, createdAt: serverTimestamp() } });
+  }
+
+  const sampleAbsences = [
+    { id: "abs_01", uid: "npc_officer_119", officerName: "Sofia Hayes", badgeNumber: "119", rankBadge: "PO-II", startDate: "2026-12-02", endDate: "2026-12-06", reason: "Déplacement professionnel HRP.", status: "Approuvée", reviewedBy: "#201" },
+    { id: "abs_02", uid: "npc_officer_122", officerName: "Daniel Bennett", badgeNumber: "122", rankBadge: "PO-I", startDate: "2026-12-04", endDate: "2026-12-08", reason: "Examens universitaires.", status: "En attente" },
+    { id: "abs_03", uid: "npc_officer_128", officerName: "Lina Vargas", badgeNumber: "128", rankBadge: "SLO", startDate: "2026-12-01", endDate: "2026-12-05", reason: "Congés annuels.", status: "Approuvée", reviewedBy: "#100" }
+  ];
+  for (const a of sampleAbsences) {
+    ops.push({ ref: doc(db, "absences", a.id), data: { ...a, createdAt: serverTimestamp() } });
+  }
+
+
+  // 11. CARTE TACTIQUE (DOA / GANGS / CAMÉRAS), RECRUTEMENT & JUSTICE DOJ (v6.0)
+  const sampleMarkers = [
+    { id: "mk_doa_01", x: 61, y: 42, category: "doa", title: "Labo Meth Suspect (DOA)", description: "Odeurs chimiques et allées et venues de vans la nuit près de Sandy Shores.", createdBy: "Elena Reyes (#201)" },
+    { id: "mk_doa_02", x: 56, y: 88, category: "doa", title: "Point de livraison Docks (DOA)", description: "Conteneurs surveillés par la DOA — suspicion d'importation de cocaïne.", createdBy: "Elena Reyes (#201)" },
+    { id: "mk_gang_01", x: 49, y: 78, category: "gang", title: "Territoire Ballas — Grove St", description: "Forte présence armée en soirée. Ne pas patrouiller seul.", createdBy: "Lucas Mercer (#301)" },
+    { id: "mk_risk_01", x: 45, y: 54, category: "risk", title: "Zone Braquage Pacific Bank", description: "Axe de fuite privilégié vers Vinewood Hills.", createdBy: "Marcus Vance (#100)" },
+    { id: "mk_cam_01", x: 50, y: 69, category: "camera", title: "Caméra LSPD Mission Row", description: "Couverture 360° sur le carrefour principal.", createdBy: "Marcus Vance (#100)" }
+  ];
+  for (const m of sampleMarkers) {
+    ops.push({ ref: doc(db, "map_markers", m.id), data: { ...m, createdAt: serverTimestamp() } });
+  }
+
+  const sampleApps = [
+    { id: "app_01", fullName: "Kevin Parker", department: "LSPD", age: 25, phone: "555-7812", discord: "kevin_rp#4421", motivation: "Ancien ambulancier EMS, je souhaite rejoindre le LSPD pour protéger les citoyens de Los Santos.", status: "En attente", ftoNote: "" },
+    { id: "app_02", fullName: "Laura Mendes", department: "LSSD", age: 28, phone: "555-9941", discord: "laura_m#1029", motivation: "Très motivée par le secteur Nord (Sandy Shores / Paleto), disponible tous les soirs.", status: "Entretien prévu", ftoNote: "Bon profil, entretien prévu jeudi 21h." }
+  ];
+  for (const a of sampleApps) {
+    ops.push({ ref: doc(db, "applications", a.id), data: { ...a, createdAt: serverTimestamp() } });
+  }
+
+  const sampleJustice = [
+    { id: "wr_01", type: "Mandat de perquisition", target: "Entrepôt La Mesa #14", linkedCase: "Braquage Pacific Standard Bank", reason: "Plaques des deux Sultan RS noires repérées entrant dans l'entrepôt à 23h15.", status: "En attente DOJ", requestedBy: "Elena Reyes (#201)", signedBy: "" },
+    { id: "wr_02", type: "Commission rogatoire DOA", target: "Réseau Go-Fast Autoroute Est", linkedCase: "Interception Go-Fast Autoroute Est", reason: "Autorisation d'exploitation des téléphones cryptés saisis (SC-44815).", status: "Approuvé & Signé", requestedBy: "Elena Reyes (#201)", signedBy: "Marcus Vance (#100)" }
+  ];
+  for (const j of sampleJustice) {
+    ops.push({ ref: doc(db, "justice_warrants", j.id), data: { ...j, createdAt: serverTimestamp() } });
+  }
+
   log(`Envoi de ${ops.length} enregistrements vers Firebase...`);
   await commitOpsInBatches(ops, (done, total) => {
     log(`Synchronisation Firebase : ${done} / ${total} éléments enregistrés...`);

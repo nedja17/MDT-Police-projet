@@ -1,19 +1,15 @@
-// Module Planning Dispatch Hebdomadaire (Visible Officer I+, Modifiable Sergeant+)
+// Module Planning Dispatch Hebdomadaire + Page Résumé de la Semaine + Liaison Absences (LOA)
 import { db } from "../config/firebase.js";
 import { getRankById, getRankLevel, isHighAdmin } from "../config/ranks.js";
 import { escapeHtml, showToast } from "../core/utils.js";
+import { printOfficialDocument } from "../core/audit.js";
 import {
-  collection,
-  doc,
-  getDocs,
-  setDoc,
-  onSnapshot,
-  query,
-  orderBy,
-  serverTimestamp
+  collection, doc, getDocs, setDoc, onSnapshot,
+  query, where, orderBy, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const DAYS = [
+  { id: "resume",   label: "Résumé Semaine" },
   { id: "lundi",    label: "Lundi" },
   { id: "mardi",    label: "Mardi" },
   { id: "mercredi", label: "Mercredi" },
@@ -24,8 +20,10 @@ const DAYS = [
 ];
 
 let unsubSchedule = null;
-let activeDay = "lundi";
+let unsubAbsences = null;
+let activeDay = "resume";
 let scheduleData = {};
+let approvedAbsences = [];
 let officersList = [];
 let policeVehicles = [];
 
@@ -48,11 +46,8 @@ export async function renderDispatch(container, ctx) {
     return;
   }
 
-  // Jour actuel par défaut
-  const jsDay = new Date().getDay(); // 0=Dim, 1=Lun...
-  activeDay = DAYS[jsDay === 0 ? 6 : jsDay - 1].id;
+  activeDay = "resume";
 
-  // Charger officiers & véhicules de police pour les menus déroulants (si SGT+)
   const [offSnap, vehSnap] = await Promise.all([
     getDocs(query(collection(db, "officers"), orderBy("badgeNumber"))),
     getDocs(query(collection(db, "vehicles"), orderBy("plate")))
@@ -84,6 +79,8 @@ export async function renderDispatch(container, ctx) {
       </div>
     </div>
 
+    <div id="dispatch-absences-banner" class="hidden" style="margin-bottom:16px;"></div>
+
     <div id="dispatch-day-content">
       <div class="panel"><div class="panel-body" style="text-align:center; color:var(--text-secondary);">Chargement du planning dispatch...</div></div>
     </div>
@@ -93,14 +90,114 @@ export async function renderDispatch(container, ctx) {
     btn.addEventListener("click", () => {
       activeDay = btn.dataset.day;
       container.querySelectorAll("#dispatch-day-tabs .sub-tab").forEach((b) => b.classList.toggle("active", b.dataset.day === activeDay));
-      renderDayView(ctx, canEdit);
+      renderCurrentTab(ctx, canEdit);
     });
+  });
+
+  unsubAbsences = onSnapshot(query(collection(db, "absences"), where("status", "==", "Approuvée")), (snap) => {
+    approvedAbsences = [];
+    snap.forEach((d) => approvedAbsences.push(d.data()));
+    renderAbsencesBanner();
   });
 
   unsubSchedule = onSnapshot(collection(db, "dispatch_schedule"), (snap) => {
     scheduleData = {};
     snap.forEach((d) => { scheduleData[d.id] = d.data(); });
+    renderCurrentTab(ctx, canEdit);
+  });
+}
+
+function renderAbsencesBanner() {
+  const el = document.getElementById("dispatch-absences-banner");
+  if (!el) return;
+  if (!approvedAbsences.length) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.classList.remove("hidden");
+  el.innerHTML = `
+    <div class="alert-box info" style="display:block; margin-bottom:0;">
+      <strong>Officiers en Absence approuvée (LOA) :</strong>
+      ${approvedAbsences.map((a) => `<span class="badge-pill gold" style="margin-left:6px;">${escapeHtml(a.officerName)} (#${escapeHtml(a.badgeNumber)}) : ${escapeHtml(a.startDate)} → ${escapeHtml(a.endDate)}</span>`).join("")}
+    </div>
+  `;
+}
+
+function renderCurrentTab(ctx, canEdit) {
+  if (activeDay === "resume") {
+    renderWeeklySummary();
+  } else {
     renderDayView(ctx, canEdit);
+  }
+}
+
+function renderWeeklySummary() {
+  const wrap = document.getElementById("dispatch-day-content");
+  if (!wrap) return;
+
+  const weekDays = DAYS.filter((d) => d.id !== "resume");
+
+  wrap.innerHTML = `
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h3>Résumé Global du Dispatch — Semaine Complète</h3>
+          <div class="form-hint">Vue d'ensemble des Watch Commanders, équipages et véhicules assignés du Lundi au Dimanche.</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-print-dispatch">Imprimer / PDF Semaine</button>
+      </div>
+      <div class="panel-body">
+        <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap:16px;">
+          ${weekDays.map((d) => {
+            const data = scheduleData[d.id] || { watchCommander: "Non assigné", notes: "", units: [] };
+            const units = Array.isArray(data.units) ? data.units : [];
+            return `
+              <div style="background:var(--bg-input); border:1px solid var(--border-subtle); border-top:3px solid var(--accent-primary); border-radius:8px; padding:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <strong style="font-size:0.95rem; text-transform:uppercase;">${d.label}</strong>
+                  <span class="badge-pill">${units.length} équipage(s)</span>
+                </div>
+                <div style="font-size:0.8rem; color:var(--accent-gold); margin-bottom:6px;">
+                  <strong>Watch Commander :</strong> ${escapeHtml(data.watchCommander || "Non assigné")}
+                </div>
+                ${data.notes ? `<div style="font-size:0.76rem; color:var(--text-secondary); margin-bottom:10px; font-style:italic;">« ${escapeHtml(data.notes)} »</div>` : ""}
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  ${units.length === 0
+                    ? `<div style="font-size:0.78rem; color:var(--text-muted);">Aucun équipage planifié.</div>`
+                    : units.map((u) => `
+                      <div style="background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:6px; padding:7px 9px; font-size:0.78rem;">
+                        <div style="display:flex; justify-content:space-between;">
+                          <span class="badge-pill" style="font-size:0.68rem;">${escapeHtml(u.callsign)}</span>
+                          <span style="color:var(--text-muted);">${escapeHtml(u.sector || "")}</span>
+                        </div>
+                        <div style="margin-top:4px;"><strong>${escapeHtml(u.driver)}</strong>${u.partner ? ` + ${escapeHtml(u.partner)}` : ""}</div>
+                        <div style="font-size:0.72rem; color:var(--accent-secondary);">${escapeHtml(u.vehicle)}</div>
+                      </div>
+                    `).join("")
+                  }
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("btn-print-dispatch").addEventListener("click", () => {
+    const html = weekDays.map((d) => {
+      const data = scheduleData[d.id] || { watchCommander: "Non assigné", notes: "", units: [] };
+      const units = Array.isArray(data.units) ? data.units : [];
+      return `
+        <div class="section">
+          <h2>${d.label} — WC : ${escapeHtml(data.watchCommander || "Non assigné")}</h2>
+          ${data.notes ? `<div style="font-size:12px; margin-bottom:6px;"><em>Consignes : ${escapeHtml(data.notes)}</em></div>` : ""}
+          <div class="box">${units.length ? units.map((u) => `[${u.callsign}] ${u.driver}${u.partner ? " + " + u.partner : ""} — ${u.vehicle} (${u.sector || "Général"})`).join("
+") : "Aucun équipage planifié."}</div>
+        </div>
+      `;
+    }).join("");
+    printOfficialDocument("RÉSUMÉ PLANNING DISPATCH — SEMAINE COMPLÈTE", html);
   });
 }
 
@@ -108,7 +205,7 @@ function renderDayView(ctx, canEdit) {
   const wrap = document.getElementById("dispatch-day-content");
   if (!wrap) return;
 
-  const dayObj = DAYS.find((d) => d.id === activeDay) || DAYS[0];
+  const dayObj = DAYS.find((d) => d.id === activeDay) || DAYS[1];
   const data = scheduleData[activeDay] || { watchCommander: "Non assigné", notes: "", units: [] };
   const units = Array.isArray(data.units) ? data.units : [];
 
@@ -123,7 +220,6 @@ function renderDayView(ctx, canEdit) {
     : `<option value="Crown Victoria [LSPD-01]">Crown Victoria [LSPD-01]</option><option value="Buffalo STX [LSPD-02]">Buffalo STX [LSPD-02]</option>`;
 
   wrap.innerHTML = `
-    <!-- BANDEAU WATCH COMMANDER -->
     <div class="panel" style="border-left:4px solid var(--accent-gold);">
       <div class="panel-header">
         <div>
@@ -160,7 +256,6 @@ function renderDayView(ctx, canEdit) {
 
     <div class="${canEdit ? "two-col" : ""}">
       ${canEdit ? `
-        <!-- FORMULAIRE AJOUT ÉQUIPAGE (SERGEANT+) -->
         <div class="panel">
           <div class="panel-header"><h3>Ajouter un Équipage (${dayObj.label})</h3></div>
           <div class="panel-body">
@@ -199,7 +294,6 @@ function renderDayView(ctx, canEdit) {
         </div>
       ` : ""}
 
-      <!-- TABLEAU DES ÉQUIPAGES DU JOUR -->
       <div class="panel">
         <div class="panel-header">
           <h3>Répartition des Patrouilles — ${dayObj.label}</h3>
@@ -291,4 +385,5 @@ function renderDayView(ctx, canEdit) {
 
 export function cleanupDispatch() {
   if (unsubSchedule) { unsubSchedule(); unsubSchedule = null; }
+  if (unsubAbsences) { unsubAbsences(); unsubAbsences = null; }
 }

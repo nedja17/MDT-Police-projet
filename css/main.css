@@ -459,3 +459,131 @@ td.center, th.center { text-align: center; }
   border: 1px solid var(--border-subtle);
   object-fit: contain;
 }
+
+/* ---------- GLOBAL SEARCH MODAL (CTRL+K) ---------- */
+.search-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 16, 0.78);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px 16px 24px;
+}
+.search-modal-card {
+  width: 100%;
+  max-width: 660px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(0,0,0,0.7);
+  overflow: hidden;
+}
+.search-modal-head {
+  display: flex;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+}
+.search-modal-results {
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.gsearch-group-title {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-secondary);
+  background: rgba(0,0,0,0.22);
+  padding: 7px 14px;
+  font-weight: 700;
+}
+.gsearch-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.gsearch-item:hover {
+  background: var(--bg-surface-hover);
+}
+
+/* ---------- GTA V INTERACTIVE TACTICAL MAP ---------- */
+.gtav-map-stage {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  cursor: crosshair;
+  user-select: none;
+}
+.gtav-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.gtav-markers-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.gtav-marker-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(13, 19, 33, 0.92);
+  border: 2px solid #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+  transition: transform 0.15s ease;
+}
+.gtav-marker-pin:hover {
+  transform: translate(-50%, -50%) scale(1.18);
+  z-index: 30;
+}
+.gtav-marker-tooltip {
+  display: none;
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 190px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.7);
+  pointer-events: none;
+  z-index: 40;
+}
+.gtav-marker-pin:hover .gtav-marker-tooltip {
+  display: block;
+}
+.gtav-pending-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.35);
+  border: 2px solid #38bdf8;
+  pointer-events: none;
+  animation: pulse-red 1.2s infinite;
+}

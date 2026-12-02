@@ -19,7 +19,7 @@
         </div>
         <div class="brand-text">
           <h2 id="dept-title">LSPD MDT</h2>
-          <span>Terminal Ultimate v4.2</span>
+          <span>Terminal Ultimate v6.0</span>
         </div>
       </div>
 
@@ -38,6 +38,7 @@
         <div class="nav-section-title">Opérations</div>
         <a href="#dashboard" class="nav-item" data-route="dashboard">Tableau de bord</a>
         <a href="#dispatch" class="nav-item" data-route="dispatch">Planning Dispatch</a>
+        <a href="#map" class="nav-item" data-route="map">Carte Tactique GTA V</a>
         <a href="#comms" class="nav-item" data-route="comms">Salons Internes</a>
         <a href="#intranet" class="nav-item" data-route="intranet">
           Intranet Privé (1-à-1)
@@ -54,6 +55,10 @@
         <a href="#gangs" class="nav-item" data-route="gangs">Dossiers Gangs</a>
 
         <div class="nav-section-title">Département</div>
+        <a href="#justice" class="nav-item" data-route="justice">Justice / Procureur (DOJ)</a>
+        <a href="#recruitment" class="nav-item" data-route="recruitment">Recrutement & Académie</a>
+        <a href="#discipline" class="nav-item" data-route="discipline">Blâmes & Avertissements</a>
+        <a href="#absences" class="nav-item" data-route="absences">Absences / Congés (LOA)</a>
         <a href="#manual" class="nav-item" data-route="manual">Manuel LSPD / LSSD</a>
         <a href="#admin" class="nav-item admin-link hidden" id="nav-admin" data-route="admin">
           Direction & Super-Admin
@@ -71,6 +76,7 @@
       <header class="topbar">
         <div class="topbar-title" id="topbar-title">Tableau de bord</div>
         <div class="topbar-meta">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-gsearch" title="Recherche globale (Ctrl+K)">🔍 Recherche (Ctrl+K)</button>
           <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-switch-dept" title="Basculer entre LSPD et Sheriff (LSSD)">Basculer LSPD / LSSD</button>
           <span id="officer-callsign-top">Indicatif : --</span>
           <span class="clock-pill" id="live-date">--/--/----</span>
@@ -87,6 +93,7 @@
     import { requireAuthLive, logoutOfficer, updateOfficerStatus } from "./js/core/auth.js";
     import { getRankById, isHighAdmin, canAccessTab, RADIO_STATUSES, DEPARTMENTS, LSSD_RANKS, CERTIFICATIONS } from "./js/config/ranks.js";
     import { updateRouterState } from "./js/core/router.js";
+    import { initGlobalSearch } from "./js/core/search.js";
     import { showToast, escapeHtml } from "./js/core/utils.js";
     import { playAlertSound } from "./js/core/audit.js";
     import { collection, doc, updateDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -103,6 +110,7 @@
     };
     updateClock();
     setInterval(updateClock, 1000);
+    initGlobalSearch();
 
     const statusSelect = document.getElementById("officer-status-select");
     statusSelect.innerHTML = RADIO_STATUSES.map(

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LSPD — Portail Public Citoyen</title>
+  <link rel="stylesheet" href="css/theme-lspd.css" />
+  <link rel="stylesheet" href="css/main.css" />
+</head>
+<body>
+
+  <header class="topbar" style="padding:0 28px;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <div class="brand-emblem" style="width:34px; height:34px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="topbar-title">LSPD — Portail Public Citoyen</div>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <a href="index.html" class="btn btn-secondary btn-sm">Accès Officiers (MDT)</a>
+    </div>
+  </header>
+
+  <main class="content-container" style="margin:0 auto; max-width:1180px;">
+    <div style="margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div class="sub-tabs">
+        <button type="button" class="sub-tab active" data-ptab="complaint">Déposer une Pré-Plainte en ligne</button>
+        <button type="button" class="sub-tab" data-ptab="wanted">Avis de Recherche (Most Wanted)</button>
+        <button type="button" class="sub-tab" data-ptab="apply">Postuler au LSPD / LSSD</button>
+      </div>
+      <span class="badge-pill green">SERVICE PUBLIC EN LIGNE — 24/7</span>
+    </div>
+
+    <!-- ONGLET 1 : PRÉ-PLAINTE EN LIGNE -->
+    <div id="pub-tab-complaint">
+      <div class="panel" style="max-width:740px; margin:0 auto;">
+        <div class="panel-header">
+          <div>
+            <h3>Déposer une Pré-Plainte ou Main Courante</h3>
+            <div class="form-hint">Votre déposition est transmise directement au commissariat de Mission Row. En cas d'urgence vitale, composez le 911.</div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="pub-alert" class="alert-box"></div>
+          <form id="public-complaint-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Type de démarche</label>
+                <select id="pub-type">
+                  <option value="Plainte">Pré-plainte officielle</option>
+                  <option value="Main courante">Main courante</option>
+                  <option value="Témoignage">Témoignage anonyme / civil</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Votre numéro de téléphone</label>
+                <input type="text" id="pub-phone" placeholder="Ex: 555-0192" required />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Votre Prénom & Nom</label>
+                <input type="text" id="pub-victim" placeholder="Ex: Alex Carter" required />
+              </div>
+              <div class="form-group">
+                <label>Personne mise en cause (ou Contre X)</label>
+                <input type="text" id="pub-suspect" value="Contre X" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Objet / Motif</label>
+              <input type="text" id="pub-subject" placeholder="Ex: Vol de véhicule, agression, cambriolage..." required />
+            </div>
+            <div class="form-group">
+              <label>Récit détaillé des faits (date, lieu, signalement)</label>
+              <textarea id="pub-body" style="min-height:130px;" placeholder="Décrivez précisément ce qu'il s'est passé..." required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-full" id="btn-pub-submit">Transmettre ma déposition au LSPD</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONGLET 2 : MOST WANTED PUBLICS -->
+    <div id="pub-tab-wanted" class="hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>Individus Recherchés (Most Wanted — LSPD)</h3>
+            <div class="form-hint">Si vous apercevez l'un de ces individus, ne tentez pas d'intervenir vous-même. Contactez immédiatement le LSPD.</div>
+          </div>
+          <span class="badge-pill red" id="wanted-count-badge">Chargement...</span>
+        </div>
+        <div class="panel-body">
+          <div id="wanted-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:16px;">
+            <p style="color:var(--text-secondary);">Chargement des avis de recherche...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONGLET 3 : POSTULER AU LSPD / LSSD -->
+    <div id="pub-tab-apply" class="hidden">
+      <div class="panel" style="max-width:740px; margin:0 auto;">
+        <div class="panel-header">
+          <div>
+            <h3>Candidature Académie de Police (LSPD / LSSD)</h3>
+            <div class="form-hint">Votre dossier sera directement examiné par les formateurs (FTO) et la Direction.</div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="apply-alert" class="alert-box"></div>
+          <form id="public-apply-form">
+            <div class="form-row">
+              <div class="form-group"><label>Prénom & Nom RP</label><input type="text" id="app-name" placeholder="Ex: Kevin Parker" required /></div>
+              <div class="form-group">
+                <label>Département souhaité</label>
+                <select id="app-dept">
+                  <option value="LSPD">LSPD — Los Santos Police</option>
+                  <option value="LSSD">LSSD — Sheriff's Department</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row-3">
+              <div class="form-group"><label>Âge</label><input type="number" id="app-age" min="18" max="70" value="24" required /></div>
+              <div class="form-group"><label>Téléphone en ville</label><input type="text" id="app-phone" placeholder="555-0199" required /></div>
+              <div class="form-group"><label>Pseudo Discord</label><input type="text" id="app-discord" placeholder="pseudo#0000" required /></div>
+            </div>
+            <div class="form-group">
+              <label>Motivations, disponibilités & expérience</label>
+              <textarea id="app-motivation" style="min-height:130px;" placeholder="Pourquoi souhaitez-vous rejoindre les forces de l'ordre ?" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-full" id="btn-app-submit">Envoyer ma candidature à l'Académie</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { db } from "./js/config/firebase.js";
+    import { escapeHtml } from "./js/core/utils.js";
+    import {
+      collection, addDoc, getDocs, query, where, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // Tabs
+    document.querySelectorAll(".sub-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const t = btn.dataset.ptab;
+        document.getElementById("pub-tab-complaint").classList.toggle("hidden", t !== "complaint");
+        document.getElementById("pub-tab-wanted").classList.toggle("hidden", t !== "wanted");
+        document.getElementById("pub-tab-apply").classList.toggle("hidden", t !== "apply");
+      });
+    });
+
+    // Envoi Pré-plainte publique -> arrive direct dans l'onglet Plaintes du MDT
+    document.getElementById("public-complaint-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btn-pub-submit");
+      const alertBox = document.getElementById("pub-alert");
+      btn.disabled = true;
+      btn.textContent = "Transmission en cours...";
+
+      try {
+        await addDoc(collection(db, "complaints"), {
+          type: document.getElementById("pub-type").value,
+          victim: document.getElementById("pub-victim").value.trim(),
+          phone: document.getElementById("pub-phone").value.trim(),
+          suspect: document.getElementById("pub-suspect").value.trim() || "Contre X",
+          subject: document.getElementById("pub-subject").value.trim(),
+          body: document.getElementById("pub-body").value.trim(),
+          status: "En attente",
+          officer: "Portail Citoyen (En ligne)",
+          createdAt: serverTimestamp()
+        });
+        alertBox.className = "alert-box success";
+        alertBox.textContent = "Votre déposition a bien été transmise au LSPD. Un officier vous recontactera si nécessaire.";
+        e.target.reset();
+      } catch (err) {
+        console.error(err);
+        alertBox.className = "alert-box error";
+        alertBox.textContent = "Impossible d'envoyer la plainte (vérifiez que les règles Firestore v5.0 sont bien publiées).";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Transmettre ma déposition au LSPD";
+      }
+    });
+
+
+    // Envoi Candidature Académie -> arrive direct dans l'onglet Recrutement du MDT
+    document.getElementById("public-apply-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btn-app-submit");
+      const box = document.getElementById("apply-alert");
+      btn.disabled = true;
+      btn.textContent = "Envoi en cours...";
+      try {
+        await addDoc(collection(db, "applications"), {
+          fullName: document.getElementById("app-name").value.trim(),
+          department: document.getElementById("app-dept").value,
+          age: Number(document.getElementById("app-age").value || 21),
+          phone: document.getElementById("app-phone").value.trim(),
+          discord: document.getElementById("app-discord").value.trim(),
+          motivation: document.getElementById("app-motivation").value.trim(),
+          status: "En attente",
+          ftoNote: "",
+          createdAt: serverTimestamp()
+        });
+        box.className = "alert-box success";
+        box.textContent = "Votre candidature a bien été transmise à l'Académie LSPD/LSSD !";
+        e.target.reset();
+      } catch (err) {
+        console.error(err);
+        box.className = "alert-box error";
+        box.textContent = "Erreur lors de l'envoi (vérifiez que les règles Firestore v6.0 sont publiées).";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Envoyer ma candidature à l'Académie";
+      }
+    });
+
+    // Charger les avis de recherche publics (uniquement wanted == true)
+    const loadWanted = async () => {
+      const grid = document.getElementById("wanted-grid");
+      const badge = document.getElementById("wanted-count-badge");
+      try {
+        const snap = await getDocs(query(collection(db, "citizens"), where("wanted", "==", true)));
+        badge.textContent = `${snap.size} avis actif(s)`;
+        if (snap.empty) {
+          grid.innerHTML = `<p style="color:var(--text-secondary);">Aucun avis de recherche public actif actuellement.</p>`;
+          return;
+        }
+        const cards = [];
+        snap.forEach((d) => {
+          const c = d.data();
+          cards.push(`
+            <div style="background:var(--bg-input); border:1px solid rgba(239,68,68,0.35); border-top:3px solid var(--status-red); border-radius:10px; padding:14px;">
+              <div style="display:flex; gap:12px; align-items:center; margin-bottom:10px;">
+                <div class="mugshot-box" style="width:62px; height:62px;">
+                  ${c.photoUrl ? `<img src="${escapeHtml(c.photoUrl)}" alt="Photo" />` : "PHOTO"}
+                </div>
+                <div>
+                  <span class="badge-pill red" style="margin-bottom:4px;">RECHERCHÉ</span>
+                  <div style="font-weight:700; font-size:0.95rem;">${escapeHtml(c.firstName)} ${escapeHtml(c.lastName)}</div>
+                </div>
+              </div>
+              <div style="font-size:0.82rem; color:var(--text-secondary);">
+                <strong>Motif :</strong> ${escapeHtml(c.warrantReason || "Mandat d'arrêt actif")}
+              </div>
+            </div>
+          `);
+        });
+        grid.innerHTML = cards.join("");
+      } catch (err) {
+        badge.textContent = "Accès restreint";
+        grid.innerHTML = `<p style="color:var(--text-muted);">Publiez les règles Firestore v5.0 pour activer l'affichage public des Most Wanted.</p>`;
+      }
+    };
+    loadWanted();
+  </script>
+</body>
+</html>
