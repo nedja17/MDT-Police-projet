@@ -365,3 +365,15 @@ export function canAccessChannel(officerProfile, channel, ranksList = null) {
   }
   return level >= (channel.minLevel || 1);
 }
+
+
+// Types de patrouilles par défaut (éditables depuis le Panneau Direction / Admin)
+export const DEFAULT_PATROL_TYPES = [
+  { code: "PAPA",    label: "Patrouille",        multiVehicle: false },
+  { code: "ADAM",    label: "Binôme",            multiVehicle: false },
+  { code: "LINCOLN", label: "Solo",              multiVehicle: false },
+  { code: "MARY",    label: "Moto (Multi-motos)",multiVehicle: true  },
+  { code: "DAVID",   label: "SWAT",              multiVehicle: false },
+  { code: "AIR",     label: "Hélico",            multiVehicle: false },
+  { code: "KING",    label: "K9",                multiVehicle: false }
+];

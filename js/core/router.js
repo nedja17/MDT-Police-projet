@@ -44,12 +44,12 @@ const ROUTE_TITLES = {
   admin:      "Direction & Super-Admin MDT"
 };
 
-let ctx = { officer: null, permMatrix: null, roles: [], ranks: [] };
+let ctx = { officer: null, permMatrix: null, roles: [], ranks: [], patrolTypes: [] };
 let initialized = false;
 let currentRoute = null;
 
-export function updateRouterState(officer, permMatrix, roles, ranks) {
-  ctx = { officer, permMatrix, roles, ranks };
+export function updateRouterState(officer, permMatrix, roles, ranks, patrolTypes) {
+  ctx = { officer, permMatrix, roles, ranks, patrolTypes };
   if (!initialized) {
     initialized = true;
     window.addEventListener("hashchange", () => navigate(true));

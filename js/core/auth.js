@@ -5,7 +5,8 @@ import {
   DEFAULT_PERMISSIONS,
   DEFAULT_ROLES,
   DEFAULT_CHANNELS,
-  DEFAULT_MANUAL_SECTIONS
+  DEFAULT_MANUAL_SECTIONS,
+  DEFAULT_PATROL_TYPES
 } from "../config/ranks.js";
 import {
   signInWithEmailAndPassword,
@@ -136,6 +137,7 @@ export async function seedDefaultMdtData() {
     matrix: DEFAULT_PERMISSIONS,
     roles: DEFAULT_ROLES,
     ranks: LSPD_RANKS,
+    patrolTypes: DEFAULT_PATROL_TYPES,
     updatedAt: serverTimestamp()
   }, { merge: true });
 
@@ -192,10 +194,11 @@ export function requireAuthLive(onUpdate) {
     let currentMatrix = DEFAULT_PERMISSIONS;
     let currentRoles = DEFAULT_ROLES;
     let currentRanks = LSPD_RANKS;
+    let currentPatrolTypes = DEFAULT_PATROL_TYPES;
 
     const emit = () => {
       if (currentProfile) {
-        onUpdate(user, currentProfile, currentMatrix, currentRoles, currentRanks);
+        onUpdate(user, currentProfile, currentMatrix, currentRoles, currentRanks, currentPatrolTypes);
       }
     };
 
@@ -215,10 +218,12 @@ export function requireAuthLive(onUpdate) {
         currentMatrix = d.matrix || DEFAULT_PERMISSIONS;
         currentRoles = d.roles || DEFAULT_ROLES;
         currentRanks = Array.isArray(d.ranks) && d.ranks.length ? d.ranks : LSPD_RANKS;
+        currentPatrolTypes = Array.isArray(d.patrolTypes) && d.patrolTypes.length ? d.patrolTypes : DEFAULT_PATROL_TYPES;
       } else {
         currentMatrix = DEFAULT_PERMISSIONS;
         currentRoles = DEFAULT_ROLES;
         currentRanks = LSPD_RANKS;
+        currentPatrolTypes = DEFAULT_PATROL_TYPES;
       }
       emit();
     });

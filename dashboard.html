@@ -19,7 +19,7 @@
         </div>
         <div class="brand-text">
           <h2 id="dept-title">LSPD MDT</h2>
-          <span>Terminal Ultimate v8.6</span>
+          <span>Terminal Ultimate v9.0</span>
         </div>
       </div>
 
@@ -124,7 +124,7 @@
     let listenersBound = false;
     let notifListenersBound = false;
 
-    requireAuthLive((user, profile, permMatrix, rolesList, ranksList) => {
+    requireAuthLive((user, profile, permMatrix, rolesList, ranksList, patrolTypesList) => {
       if ((profile.roles || []).includes("doj") && !profile.isAdmin) {
         window.location.href = "doj.html";
         return;
@@ -222,7 +222,7 @@
         });
       }
 
-      updateRouterState(profile, permMatrix, rolesList, effectiveRanks);
+      updateRouterState(profile, permMatrix, rolesList, effectiveRanks, patrolTypesList);
     });
   </script>
 </body>

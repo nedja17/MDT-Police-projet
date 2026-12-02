@@ -7,6 +7,7 @@ import {
   MDT_ACTIONS,
   DEFAULT_PERMISSIONS,
   CERTIFICATIONS,
+  DEFAULT_PATROL_TYPES,
   isHighAdmin
 } from "../config/ranks.js";
 import { createOfficerAsAdmin, createDojAccountAsAdmin, seedDefaultMdtData } from "../core/auth.js";
@@ -47,6 +48,7 @@ export async function renderAdmin(container, ctx) {
         <button type="button" class="sub-tab" data-admintab="permissions">Permissions par Grade</button>
         <button type="button" class="sub-tab" data-admintab="ranks">Gérer les Grades</button>
         <button type="button" class="sub-tab" data-admintab="roles">Gérer les Rôles</button>
+        <button type="button" class="sub-tab" data-admintab="patrols">Types Patrouille</button>
         <button type="button" class="sub-tab" data-admintab="audit">Journal d'Audit</button>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
@@ -325,6 +327,45 @@ export async function renderAdmin(container, ctx) {
       </div>
     </div>
 
+
+    <!-- 4B. GESTION DES TYPES DE PATROUILLE (DISPATCH) -->
+    <div id="admin-tab-patrols" class="hidden">
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-header"><h3>Ajouter un Type de Patrouille</h3></div>
+          <div class="panel-body">
+            <form id="create-patrol-type-form">
+              <div class="form-group">
+                <label>Code / Indicatif (ex: MARY, CHARLIE, XRAY...)</label>
+                <input type="text" id="pt-code" placeholder="Ex: CHARLIE" maxlength="16" required />
+              </div>
+              <div class="form-group">
+                <label>Description</label>
+                <input type="text" id="pt-label" placeholder="Ex: Unité Banalisée, Moto, SWAT..." required />
+              </div>
+              <div class="form-group">
+                <label class="checkbox-pill">
+                  <input type="checkbox" id="pt-multi" />
+                  Autoriser plusieurs véhicules / motos (comme MARY)
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">+ Ajouter ce type de patrouille</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><h3>Types de Patrouille actifs (Dispatch)</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Code</th><th>Description</th><th class="center">Multi-véhicules</th><th>Action</th></tr></thead>
+              <tbody id="patrol-types-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 5. JOURNAL D'AUDIT (LOGS DIRECTION) -->
     <div id="admin-tab-audit" class="hidden">
       <div class="panel">
@@ -352,7 +393,7 @@ export async function renderAdmin(container, ctx) {
       container.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       const target = btn.dataset.admintab;
-      ["accounts", "create", "create-doj", "permissions", "ranks", "roles", "audit"].forEach((id) => {
+      ["accounts", "create", "create-doj", "permissions", "ranks", "roles", "patrols", "audit"].forEach((id) => {
         document.getElementById(`admin-tab-${id}`).classList.toggle("hidden", id !== target);
       });
     });
@@ -817,9 +858,56 @@ export async function renderAdmin(container, ctx) {
   });
 
   document.getElementById("btn-refresh-roster").addEventListener("click", loadRoster);
+
+  // Gestion des Types de Patrouille (Dispatch)
+  const renderPatrolTypesTable = () => {
+    const tbody = document.getElementById("patrol-types-tbody");
+    if (!tbody) return;
+    const list = Array.isArray(ctx.patrolTypes) && ctx.patrolTypes.length ? ctx.patrolTypes : DEFAULT_PATROL_TYPES;
+    tbody.innerHTML = list.map((pt) => `
+      <tr>
+        <td><span class="badge-pill">${escapeHtml(pt.code)}</span></td>
+        <td><strong>${escapeHtml(pt.label)}</strong></td>
+        <td class="center">${pt.multiVehicle ? '<span class="badge-pill green">OUI (jusqu\'à 3)</span>' : '<span style="color:var(--text-muted);">Non</span>'}</td>
+        <td><button type="button" class="btn btn-danger btn-sm btn-del-pt" data-code="${escapeHtml(pt.code)}">Suppr.</button></td>
+      </tr>
+    `).join("");
+
+    tbody.querySelectorAll(".btn-del-pt").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.dataset.code;
+        if (!confirm(`Supprimer le type de patrouille "${code}" ?`)) return;
+        const nextList = list.filter((x) => x.code !== code);
+        if (!nextList.length) {
+          showToast("Il doit rester au moins un type de patrouille.", "error");
+          return;
+        }
+        await setDoc(doc(db, "settings", "permissions"), { patrolTypes: nextList, updatedAt: serverTimestamp() }, { merge: true });
+        logAudit(ctx.officer, "Type patrouille supprimé", code);
+        showToast(`Type "${code}" supprimé.`, "success");
+      });
+    });
+  };
+
+  document.getElementById("create-patrol-type-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = document.getElementById("pt-code").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const label = document.getElementById("pt-label").value.trim();
+    const multiVehicle = document.getElementById("pt-multi").checked;
+    if (!code || !label) return;
+
+    const current = Array.isArray(ctx.patrolTypes) && ctx.patrolTypes.length ? ctx.patrolTypes : DEFAULT_PATROL_TYPES;
+    const nextList = [...current.filter((x) => x.code !== code), { code, label, multiVehicle }];
+    await setDoc(doc(db, "settings", "permissions"), { patrolTypes: nextList, updatedAt: serverTimestamp() }, { merge: true });
+    logAudit(ctx.officer, "Type patrouille ajouté", code, label);
+    e.target.reset();
+    showToast(`Type de patrouille "${code}" ajouté au Dispatch !`, "success");
+  });
+
   buildMatrix();
   renderRanksTable();
   renderRolesTable();
+  renderPatrolTypesTable();
   // Charger le Journal d'Audit
   const loadAuditLogs = async () => {
     const tbody = document.getElementById("audit-logs-tbody");

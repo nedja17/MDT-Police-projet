@@ -587,3 +587,65 @@ td.center, th.center { text-align: center; }
   pointer-events: none;
   animation: pulse-red 1.2s infinite;
 }
+
+
+/* ---------- SEARCHABLE COMBOBOX (DISPATCH v9.0) ---------- */
+.combo-wrap {
+  position: relative;
+  width: 100%;
+}
+.combo-input-row {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.combo-input {
+  padding-right: 32px !important;
+}
+.combo-clear-btn {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  line-height: 1;
+}
+.combo-clear-btn:hover {
+  color: var(--status-red);
+}
+.combo-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+}
+.combo-item {
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+.combo-item:last-child {
+  border-bottom: none;
+}
+.combo-item:hover, .combo-item.selected {
+  background: rgba(37, 99, 235, 0.22);
+  color: #fff;
+}
+.combo-empty {
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+}

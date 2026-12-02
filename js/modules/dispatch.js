@@ -1,7 +1,7 @@
-// Module Planning Dispatch Hebdomadaire + Résumé Semaine + Liaison Absences (LOA)
-// Exclusion automatique des agents absents (LOA), agents déjà assignés, véhicules/motos déjà pris + Édition d'équipage
+// Module Planning Dispatch Hebdomadaire v9.0
+// Types de patrouille dynamiques (Admin) + Recherche clavier Officiers & Véhicules + Exclusion auto LOA/doublons + Édition
 import { db } from "../config/firebase.js";
-import { getRankById, getRankLevel, isHighAdmin } from "../config/ranks.js";
+import { getRankById, getRankLevel, isHighAdmin, DEFAULT_PATROL_TYPES } from "../config/ranks.js";
 import { escapeHtml, showToast } from "../core/utils.js";
 import { printOfficialDocument } from "../core/audit.js";
 import {
@@ -20,8 +20,6 @@ const DAYS = [
   { id: "dimanche", label: "Dimanche" }
 ];
 
-const PATROL_TYPES = ["PAPA", "ADAM", "LINCOLN", "MARY", "DAVID", "AIR", "KING"];
-
 let unsubSchedule = null;
 let unsubAbsences = null;
 let activeDay = "resume";
@@ -30,6 +28,127 @@ let scheduleData = {};
 let approvedAbsences = [];
 let officersList = [];
 let policeVehicles = [];
+
+/**
+ * Composant ComboBox avec recherche clavier instantanée
+ */
+function createSearchableSelect(containerEl, { placeholder = "Rechercher...", allowClear = true, onChange = null } = {}) {
+  let options = [];
+  let selectedValue = "";
+  let selectedItem = null;
+
+  containerEl.innerHTML = `
+    <div class="combo-wrap">
+      <div class="combo-input-row">
+        <input type="text" class="combo-input" placeholder="${escapeHtml(placeholder)}" autocomplete="off" />
+        ${allowClear ? `<button type="button" class="combo-clear-btn hidden" title="Effacer">×</button>` : ""}
+      </div>
+      <div class="combo-dropdown hidden"></div>
+    </div>
+  `;
+
+  const input = containerEl.querySelector(".combo-input");
+  const clearBtn = containerEl.querySelector(".combo-clear-btn");
+  const dropdown = containerEl.querySelector(".combo-dropdown");
+
+  const updateClearBtn = () => {
+    if (clearBtn) clearBtn.classList.toggle("hidden", !selectedValue);
+  };
+
+  const renderDropdown = (filterText = "") => {
+    const q = filterText.trim().toLowerCase();
+    const filtered = q
+      ? options.filter((o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q))
+      : options;
+
+    if (!filtered.length) {
+      dropdown.innerHTML = `<div class="combo-empty">Aucun résultat disponible</div>`;
+      return;
+    }
+
+    dropdown.innerHTML = filtered.map((o) => `
+      <div class="combo-item ${o.value === selectedValue ? "selected" : ""}" data-val="${escapeHtml(o.value)}">
+        ${escapeHtml(o.label)}
+      </div>
+    `).join("");
+
+    dropdown.querySelectorAll(".combo-item").forEach((el) => {
+      el.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        const val = el.dataset.val;
+        const found = options.find((x) => x.value === val) || null;
+        selectedValue = found ? found.value : "";
+        selectedItem = found;
+        input.value = found ? found.label : "";
+        dropdown.classList.add("hidden");
+        updateClearBtn();
+        if (onChange) onChange(selectedValue, selectedItem);
+      });
+    });
+  };
+
+  input.addEventListener("focus", () => {
+    renderDropdown("");
+    dropdown.classList.remove("hidden");
+    input.select();
+  });
+
+  input.addEventListener("input", () => {
+    renderDropdown(input.value);
+    dropdown.classList.remove("hidden");
+  });
+
+  input.addEventListener("blur", () => {
+    setTimeout(() => {
+      dropdown.classList.add("hidden");
+      // Restaure le libellé de la valeur sélectionnée si l'utilisateur a tapé sans cliquer
+      input.value = selectedItem ? selectedItem.label : "";
+    }, 150);
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      selectedValue = "";
+      selectedItem = null;
+      input.value = "";
+      updateClearBtn();
+      if (onChange) onChange("", null);
+    });
+  }
+
+  return {
+    setOptions(nextOpts) {
+      options = nextOpts;
+      if (selectedValue) {
+        const stillThere = options.find((o) => o.value === selectedValue);
+        if (stillThere) {
+          selectedItem = stillThere;
+          if (document.activeElement !== input) input.value = stillThere.label;
+        } else {
+          selectedValue = "";
+          selectedItem = null;
+          if (document.activeElement !== input) input.value = "";
+        }
+      }
+      updateClearBtn();
+    },
+    setValue(val) {
+      selectedValue = val || "";
+      selectedItem = options.find((o) => o.value === selectedValue) || null;
+      input.value = selectedItem ? selectedItem.label : (selectedValue || "");
+      updateClearBtn();
+    },
+    getValue() {
+      return selectedValue;
+    },
+    getItem() {
+      return selectedItem;
+    },
+    setPlaceholder(txt) {
+      input.placeholder = txt;
+    }
+  };
+}
 
 export async function renderDispatch(container, ctx) {
   cleanupDispatch();
@@ -157,12 +276,16 @@ function formatUnitVehicles(u) {
   return u.vehicle ? [u.vehicle] : [];
 }
 
-function inferUnitMeta(u) {
+function getPatrolTypes(ctx) {
+  return Array.isArray(ctx.patrolTypes) && ctx.patrolTypes.length ? ctx.patrolTypes : DEFAULT_PATROL_TYPES;
+}
+
+function inferUnitMeta(u, patrolTypes) {
   const cs = (u.callsign || "").toUpperCase();
   let type = u.type || "";
   if (!type) {
-    const found = PATROL_TYPES.find((t) => cs.includes(t));
-    type = found || (formatUnitVehicles(u).length > 1 ? "MARY" : "PAPA");
+    const found = patrolTypes.find((t) => cs.includes(t.code));
+    type = found ? found.code : (formatUnitVehicles(u).length > 1 ? "MARY" : patrolTypes[0].code);
   }
   let station = u.station || "22";
   const m = cs.match(/^(\d+)\s+/);
@@ -252,6 +375,7 @@ function renderDayView(ctx, canEdit) {
   const wrap = document.getElementById("dispatch-day-content");
   if (!wrap) return;
 
+  const patrolTypes = getPatrolTypes(ctx);
   const dayObj = DAYS.find((d) => d.id === activeDay) || DAYS[1];
   const data = scheduleData[activeDay] || { watchCommander: "Non assigné", notes: "", units: [] };
   const units = Array.isArray(data.units) ? data.units : [];
@@ -260,7 +384,7 @@ function renderDayView(ctx, canEdit) {
     editingUnitIdx = null;
   }
   const editingUnit = editingUnitIdx !== null ? units[editingUnitIdx] : null;
-  const editMeta = editingUnit ? inferUnitMeta(editingUnit) : { station: "22", type: "PAPA" };
+  const editMeta = editingUnit ? inferUnitMeta(editingUnit, patrolTypes) : { station: "22", type: patrolTypes[0].code };
   const editVehs = editingUnit ? formatUnitVehicles(editingUnit) : [];
 
   // Total agents sur le terrain (toutes patrouilles confondues)
@@ -284,10 +408,7 @@ function renderDayView(ctx, canEdit) {
       const lb = getRankById(b.rankId, ctx.ranks).level;
       if (lb !== la) return lb - la;
       return String(a.lastName).localeCompare(String(b.lastName));
-    });
-
-  // Officiers disponibles (présents ET non pris par une autre patrouille)
-  const availableOfficers = presentOfficersByRank
+    })
     .map((o) => {
       const r = getRankById(o.rankId, ctx.ranks);
       return {
@@ -296,8 +417,10 @@ function renderDayView(ctx, canEdit) {
         badge: o.badgeNumber,
         level: r.level
       };
-    })
-    .filter((o) => !usedByOtherOfficers.has(o.value));
+    });
+
+  // Officiers disponibles (présents ET non pris par une autre patrouille)
+  const availableOfficers = presentOfficersByRank.filter((o) => !usedByOtherOfficers.has(o.value));
 
   // Véhicules LSPD disponibles (non pris par une autre patrouille)
   const rawVehicles = policeVehicles.length
@@ -331,14 +454,7 @@ function renderDayView(ctx, canEdit) {
           <form id="wc-form" style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
             <div style="flex:1; min-width:240px;">
               <label>Assigner le Watch Commander</label>
-              <select id="wc-select">
-                <option value="Non assigné">— Non assigné —</option>
-                ${presentOfficersByRank.map((o) => {
-                  const r = getRankById(o.rankId, ctx.ranks);
-                  const val = `${o.firstName} ${o.lastName} (#${o.badgeNumber} - ${r.badge})`;
-                  return `<option value="${escapeHtml(val)}" ${data.watchCommander === val ? "selected" : ""}>[${r.badge}] ${escapeHtml(o.firstName)} ${escapeHtml(o.lastName)} (#${escapeHtml(o.badgeNumber)})</option>`;
-                }).join("")}
-              </select>
+              <div id="wc-combo"></div>
             </div>
             <div style="flex:2; min-width:240px;">
               <label>Consignes du jour (opérations spéciales, priorités...)</label>
@@ -369,27 +485,21 @@ function renderDayView(ctx, canEdit) {
                 <div class="form-group">
                   <label>Type Patrouille</label>
                   <select id="crew-type">
-                    <option value="PAPA" ${editMeta.type === "PAPA" ? "selected" : ""}>PAPA (Patrouille)</option>
-                    <option value="ADAM" ${editMeta.type === "ADAM" ? "selected" : ""}>ADAM (Binôme)</option>
-                    <option value="LINCOLN" ${editMeta.type === "LINCOLN" ? "selected" : ""}>LINCOLN (Solo)</option>
-                    <option value="MARY" ${editMeta.type === "MARY" ? "selected" : ""}>MARY (Moto — Multi-motos)</option>
-                    <option value="DAVID" ${editMeta.type === "DAVID" ? "selected" : ""}>DAVID (SWAT)</option>
-                    <option value="AIR" ${editMeta.type === "AIR" ? "selected" : ""}>AIR (Hélico)</option>
-                    <option value="KING" ${editMeta.type === "KING" ? "selected" : ""}>KING (K9)</option>
+                    ${patrolTypes.map((pt) => `<option value="${escapeHtml(pt.code)}" ${editMeta.type === pt.code ? "selected" : ""}>${escapeHtml(pt.code)} (${escapeHtml(pt.label)})</option>`).join("")}
                   </select>
                 </div>
               </div>
               <div class="form-group">
                 <label>Officier 1 (Conducteur)</label>
-                <select id="crew-driver" required></select>
+                <div id="combo-driver"></div>
               </div>
               <div class="form-group">
                 <label>Officier 2 (Coéquipier — optionnel)</label>
-                <select id="crew-partner"></select>
+                <div id="combo-partner"></div>
               </div>
               <div class="form-group">
                 <label>Officier 3 (3ème binôme — optionnel)</label>
-                <select id="crew-partner2"></select>
+                <div id="combo-partner2"></div>
               </div>
               <div class="form-group">
                 <label>Indicatif généré (Modifiable)</label>
@@ -397,17 +507,17 @@ function renderDayView(ctx, canEdit) {
               </div>
               <div class="form-group">
                 <label id="crew-veh1-label">Véhicule de service LSPD (${availableVehicles.length} dispo)</label>
-                <select id="crew-vehicle" required></select>
+                <div id="combo-vehicle"></div>
               </div>
               <div id="mary-extra-motos" class="hidden" style="background:var(--bg-input); border:1px solid var(--border-subtle); border-radius:8px; padding:10px; margin-bottom:14px;">
-                <div style="font-size:0.74rem; color:var(--accent-secondary); font-weight:700; margin-bottom:8px; text-transform:uppercase;">Patrouille MARY — Motos supplémentaires</div>
+                <div style="font-size:0.74rem; color:var(--accent-secondary); font-weight:700; margin-bottom:8px; text-transform:uppercase;">Patrouille Multi-véhicules / Motos</div>
                 <div class="form-group" style="margin-bottom:8px;">
-                  <label>Moto 2 (optionnel)</label>
-                  <select id="crew-moto2"></select>
+                  <label>Véhicule / Moto 2 (optionnel)</label>
+                  <div id="combo-moto2"></div>
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
-                  <label>Moto 3 (optionnel)</label>
-                  <select id="crew-moto3"></select>
+                  <label>Véhicule / Moto 3 (optionnel)</label>
+                  <div id="combo-moto3"></div>
                 </div>
               </div>
               <div style="display:flex; gap:8px;">
@@ -477,10 +587,20 @@ function renderDayView(ctx, canEdit) {
   `;
 
   if (canEdit) {
+    // Watch Commander ComboBox
+    const wcCombo = createSearchableSelect(document.getElementById("wc-combo"), {
+      placeholder: "Rechercher un Watch Commander...",
+      allowClear: true
+    });
+    wcCombo.setOptions(presentOfficersByRank);
+    if (data.watchCommander && data.watchCommander !== "Non assigné") {
+      wcCombo.setValue(data.watchCommander);
+    }
+
     document.getElementById("wc-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       await setDoc(doc(db, "dispatch_schedule", activeDay), {
-        watchCommander: document.getElementById("wc-select").value,
+        watchCommander: wcCombo.getValue() || "Non assigné",
         notes: document.getElementById("wc-notes").value.trim(),
         units,
         updatedBy: `#${ctx.officer.badgeNumber}`,
@@ -489,93 +609,94 @@ function renderDayView(ctx, canEdit) {
       showToast(`Watch Commander de ${dayObj.label} mis à jour.`, "success");
     });
 
-    const offSelectIds = ["crew-driver", "crew-partner", "crew-partner2"];
-    const vehSelectIds = ["crew-vehicle", "crew-moto2", "crew-moto3"];
+    // ComboBoxes Officiers (1, 2, 3) & Véhicules (1, 2, 3)
+    const isCurrentMulti = () => {
+      const code = document.getElementById("crew-type")?.value || "";
+      const found = patrolTypes.find((t) => t.code === code);
+      return Boolean(found?.multiVehicle || code === "MARY");
+    };
 
-    const syncOfficerSelects = (initialVals = null) => {
-      const currentVals = initialVals || {};
-      if (!initialVals) {
-        offSelectIds.forEach((id) => {
-          currentVals[id] = document.getElementById(id)?.value || "";
-        });
-      }
+    const driverCombo = createSearchableSelect(document.getElementById("combo-driver"), {
+      placeholder: availableOfficers.length ? "Rechercher Officier 1 (nom, matricule, grade)..." : "Aucun agent disponible",
+      allowClear: true,
+      onChange: () => updateAutoCallsign()
+    });
+    const partnerCombo = createSearchableSelect(document.getElementById("combo-partner"), {
+      placeholder: "Rechercher Officier 2 (optionnel)...",
+      allowClear: true,
+      onChange: () => updateAutoCallsign()
+    });
+    const partner2Combo = createSearchableSelect(document.getElementById("combo-partner2"), {
+      placeholder: "Rechercher Officier 3 (optionnel)...",
+      allowClear: true,
+      onChange: () => updateAutoCallsign()
+    });
 
-      offSelectIds.forEach((id, idx) => {
-        const sel = document.getElementById(id);
-        if (!sel) return;
-        const chosenElsewhere = new Set(
-          offSelectIds.filter((other) => other !== id).map((other) => currentVals[other]).filter(Boolean)
-        );
-        const placeholder = idx === 0
-          ? (availableOfficers.length ? "— Choisir —" : "— Aucun agent disponible —")
-          : "— Aucun —";
+    const veh1Combo = createSearchableSelect(document.getElementById("combo-vehicle"), {
+      placeholder: "Rechercher un véhicule (modèle ou plaque)...",
+      allowClear: true,
+      onChange: () => syncVehicleCombos()
+    });
+    const moto2Combo = createSearchableSelect(document.getElementById("combo-moto2"), {
+      placeholder: "Rechercher Véhicule / Moto 2...",
+      allowClear: true,
+      onChange: () => syncVehicleCombos()
+    });
+    const moto3Combo = createSearchableSelect(document.getElementById("combo-moto3"), {
+      placeholder: "Rechercher Véhicule / Moto 3...",
+      allowClear: true,
+      onChange: () => syncVehicleCombos()
+    });
 
-        const opts = [`<option value="">${placeholder}</option>`];
-        availableOfficers.forEach((o) => {
-          if (chosenElsewhere.has(o.value)) return;
-          opts.push(`<option value="${escapeHtml(o.value)}" data-badge="${escapeHtml(o.badge)}" data-level="${o.level}" ${currentVals[id] === o.value ? "selected" : ""}>${escapeHtml(o.label)}</option>`);
-        });
-        sel.innerHTML = opts.join("");
+    const offCombos = [driverCombo, partnerCombo, partner2Combo];
+    const vehCombos = [veh1Combo, moto2Combo, moto3Combo];
+
+    const syncOfficerCombos = () => {
+      const vals = offCombos.map((c) => c.getValue());
+      offCombos.forEach((combo, idx) => {
+        const chosenElsewhere = new Set(vals.filter((v, i) => i !== idx && v));
+        combo.setOptions(availableOfficers.filter((o) => !chosenElsewhere.has(o.value)));
       });
     };
 
-    const syncVehicleSelects = (initialVals = null) => {
+    const syncVehicleCombos = () => {
+      const multi = isCurrentMulti();
       const isMary = document.getElementById("crew-type")?.value === "MARY";
-      document.getElementById("mary-extra-motos")?.classList.toggle("hidden", !isMary);
+      document.getElementById("mary-extra-motos")?.classList.toggle("hidden", !multi);
       const lbl = document.getElementById("crew-veh1-label");
+      const pool = isMary ? motoPool : availableVehicles;
       if (lbl) {
         lbl.textContent = isMary
-          ? `Moto 1 (Officier 1 — ${motoPool.length} dispo)`
-          : `Véhicule de service LSPD (${availableVehicles.length} dispo)`;
+          ? `Moto 1 (Officier 1 — ${pool.length} dispo)`
+          : `Véhicule de service LSPD (${pool.length} dispo)`;
       }
 
-      const currentVals = initialVals || {};
-      if (!initialVals) {
-        vehSelectIds.forEach((id) => {
-          currentVals[id] = document.getElementById(id)?.value || "";
-        });
-      }
-      if (!isMary) {
-        currentVals["crew-moto2"] = "";
-        currentVals["crew-moto3"] = "";
+      if (!multi) {
+        moto2Combo.setValue("");
+        moto3Combo.setValue("");
       }
 
-      vehSelectIds.forEach((id, idx) => {
-        const sel = document.getElementById(id);
-        if (!sel) return;
-        const pool = isMary ? motoPool : availableVehicles;
-        const chosenElsewhere = new Set(
-          vehSelectIds.filter((other) => other !== id).map((other) => currentVals[other]).filter(Boolean)
-        );
-
-        const placeholder = idx === 0
-          ? (pool.length ? "— Choisir un véhicule —" : "— Aucun véhicule disponible —")
-          : "— Aucune —";
-
-        const opts = [`<option value="">${placeholder}</option>`];
-        pool.forEach((v) => {
-          if (chosenElsewhere.has(v.value)) return;
-          opts.push(`<option value="${escapeHtml(v.value)}" ${currentVals[id] === v.value ? "selected" : ""}>${escapeHtml(v.label)}</option>`);
-        });
-        sel.innerHTML = opts.join("");
+      const vals = vehCombos.map((c) => c.getValue());
+      vehCombos.forEach((combo, idx) => {
+        const chosenElsewhere = new Set(vals.filter((v, i) => i !== idx && v));
+        combo.setOptions(pool.filter((v) => !chosenElsewhere.has(v.value)));
       });
     };
 
     const updateAutoCallsign = () => {
-      syncOfficerSelects();
-      syncVehicleSelects();
+      syncOfficerCombos();
+      syncVehicleCombos();
 
       const st = (document.getElementById("crew-station")?.value || "22").trim();
-      const tp = document.getElementById("crew-type")?.value || "PAPA";
+      const tp = document.getElementById("crew-type")?.value || patrolTypes[0].code;
 
       let bestBadge = "";
       let bestLvl = -1;
-      offSelectIds.forEach((id) => {
-        const sel = document.getElementById(id);
-        const opt = sel?.options[sel.selectedIndex];
-        if (opt && opt.dataset.badge && Number(opt.dataset.level || 0) > bestLvl) {
-          bestBadge = opt.dataset.badge;
-          bestLvl = Number(opt.dataset.level || 0);
+      offCombos.forEach((c) => {
+        const item = c.getItem();
+        if (item && item.badge && Number(item.level || 0) > bestLvl) {
+          bestBadge = item.badge;
+          bestLvl = Number(item.level || 0);
         }
       });
       if (bestBadge) {
@@ -583,26 +704,24 @@ function renderDayView(ctx, canEdit) {
       }
     };
 
-    // Initialisation (pré-remplie si on est en mode édition)
-    syncOfficerSelects(editingUnit ? {
-      "crew-driver": editingUnit.driver || "",
-      "crew-partner": editingUnit.partner || "",
-      "crew-partner2": editingUnit.partner2 || ""
-    } : null);
+    // Initialisation des options + pré-remplissage si mode édition
+    syncOfficerCombos();
+    syncVehicleCombos();
+    if (editingUnit) {
+      driverCombo.setValue(editingUnit.driver || "");
+      partnerCombo.setValue(editingUnit.partner || "");
+      partner2Combo.setValue(editingUnit.partner2 || "");
+      syncOfficerCombos();
 
-    syncVehicleSelects(editingUnit ? {
-      "crew-vehicle": editVehs[0] || "",
-      "crew-moto2": editVehs[1] || "",
-      "crew-moto3": editVehs[2] || ""
-    } : null);
+      veh1Combo.setValue(editVehs[0] || "");
+      moto2Combo.setValue(editVehs[1] || "");
+      moto3Combo.setValue(editVehs[2] || "");
+      syncVehicleCombos();
+    }
 
-    ["crew-station", "crew-type", ...offSelectIds].forEach((id) => {
+    ["crew-station", "crew-type"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", updateAutoCallsign);
       document.getElementById(id)?.addEventListener("input", updateAutoCallsign);
-    });
-
-    vehSelectIds.forEach((id) => {
-      document.getElementById(id)?.addEventListener("change", () => syncVehicleSelects());
     });
 
     document.getElementById("btn-cancel-edit")?.addEventListener("click", () => {
@@ -620,18 +739,24 @@ function renderDayView(ctx, canEdit) {
 
     document.getElementById("add-crew-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const station = document.getElementById("crew-station").value.trim();
-      const type = document.getElementById("crew-type").value;
-      const isMary = type === "MARY";
-      const v1 = document.getElementById("crew-vehicle").value;
+      const driver = driverCombo.getValue();
+      if (!driver) {
+        showToast("Veuillez sélectionner au moins l'Officier 1.", "error");
+        return;
+      }
+      const v1 = veh1Combo.getValue();
       if (!v1) {
         showToast("Veuillez sélectionner un véhicule disponible.", "error");
         return;
       }
+      const station = document.getElementById("crew-station").value.trim();
+      const type = document.getElementById("crew-type").value;
+      const multi = isCurrentMulti();
+
       const vehicles = [v1];
-      if (isMary) {
-        const m2 = document.getElementById("crew-moto2").value;
-        const m3 = document.getElementById("crew-moto3").value;
+      if (multi) {
+        const m2 = moto2Combo.getValue();
+        const m3 = moto3Combo.getValue();
         if (m2) vehicles.push(m2);
         if (m3) vehicles.push(m3);
       }
@@ -640,9 +765,9 @@ function renderDayView(ctx, canEdit) {
         station,
         type,
         callsign: document.getElementById("crew-callsign").value.trim().toUpperCase(),
-        driver: document.getElementById("crew-driver").value,
-        partner: document.getElementById("crew-partner").value,
-        partner2: document.getElementById("crew-partner2").value,
+        driver,
+        partner: partnerCombo.getValue(),
+        partner2: partner2Combo.getValue(),
         vehicle: v1,
         vehicles
       };
