@@ -9,7 +9,7 @@ import {
   CERTIFICATIONS,
   isHighAdmin
 } from "../config/ranks.js";
-import { createOfficerAsAdmin, seedDefaultMdtData } from "../core/auth.js";
+import { createOfficerAsAdmin, createDojAccountAsAdmin, seedDefaultMdtData } from "../core/auth.js";
 import { escapeHtml, formatDate, generatePassword, showToast } from "../core/utils.js";
 import { logAudit } from "../core/audit.js";
 import {
@@ -43,6 +43,7 @@ export async function renderAdmin(container, ctx) {
       <div class="sub-tabs">
         <button type="button" class="sub-tab active" data-admintab="accounts">Comptes & Rôles</button>
         <button type="button" class="sub-tab" data-admintab="create">+ Créer un Officier</button>
+        <button type="button" class="sub-tab" data-admintab="create-doj" style="color:var(--accent-gold);">+ Créer un Procureur / DOJ</button>
         <button type="button" class="sub-tab" data-admintab="permissions">Permissions par Grade</button>
         <button type="button" class="sub-tab" data-admintab="ranks">Gérer les Grades</button>
         <button type="button" class="sub-tab" data-admintab="roles">Gérer les Rôles</button>
@@ -151,6 +152,53 @@ export async function renderAdmin(container, ctx) {
               <label class="checkbox-pill"><input type="checkbox" id="new-ghost" /> Mode Fantôme (Invisible)</label>
             </div>
             <button type="submit" class="btn btn-primary" id="btn-submit-new-off">Créer le compte immédiatement</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- 2B. CRÉER UN COMPTE PROCUREUR / JUGE / DOJ (SANS MATRICULE NI GRADE LSPD) -->
+    <div id="admin-tab-create-doj" class="hidden">
+      <div class="panel" style="max-width:640px;">
+        <div class="panel-header">
+          <div>
+            <h3>Créer un compte Justice (Procureur / Juge / DOJ)</h3>
+            <div class="form-hint">Aucun matricule ni grade LSPD requis. Ce compte accède uniquement au portail Justice (<code>doj.html</code>).</div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="created-doj-creds-box" class="alert-box success"></div>
+          <form id="admin-create-doj-form">
+            <div class="form-row">
+              <div class="form-group"><label>Prénom</label><input type="text" id="doj-new-fn" placeholder="Ex: Claire" required /></div>
+              <div class="form-group"><label>Nom</label><input type="text" id="doj-new-ln" placeholder="Ex: Moreau" required /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Fonction / Rôle Justice</label>
+                <select id="doj-new-title">
+                  <option value="Procureur">Procureur</option>
+                  <option value="Procureur Adjoint">Procureur Adjoint</option>
+                  <option value="Juge">Juge</option>
+                  <option value="Avocat Général">Avocat Général</option>
+                  <option value="Greffier">Greffier</option>
+                  <option value="DOJ">Membre DOJ</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Identifiant de connexion</label>
+                <input type="text" id="doj-new-login" placeholder="Ex: claire.moreau" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Mot de passe</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="doj-new-pass" value="${generatePassword(10)}" required minlength="6" />
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-gen-doj-pass">Générer</button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="btn-submit-new-doj">Créer le compte Justice / DOJ</button>
           </form>
         </div>
       </div>
@@ -291,7 +339,7 @@ export async function renderAdmin(container, ctx) {
       container.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       const target = btn.dataset.admintab;
-      ["accounts", "create", "permissions", "ranks", "roles", "audit"].forEach((id) => {
+      ["accounts", "create", "create-doj", "permissions", "ranks", "roles", "audit"].forEach((id) => {
         document.getElementById(`admin-tab-${id}`).classList.toggle("hidden", id !== target);
       });
     });
@@ -345,6 +393,56 @@ export async function renderAdmin(container, ctx) {
       e.target.reset();
       document.getElementById("new-pass").value = generatePassword(10);
       showToast(`Compte #${badgeNumber} créé avec succès.`, "success");
+      await loadRoster();
+    } catch (err) {
+      console.error(err);
+      showToast("Erreur : " + err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+
+  // Auto-remplir identifiant prenom.nom pour le formulaire DOJ
+  const dojFn = document.getElementById("doj-new-fn");
+  const dojLn = document.getElementById("doj-new-ln");
+  const dojLogin = document.getElementById("doj-new-login");
+  const autoDojLogin = () => {
+    const f = (dojFn.value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+    const l = (dojLn.value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (f && l) dojLogin.value = `${f}.${l}`;
+  };
+  dojFn.addEventListener("input", autoDojLogin);
+  dojLn.addEventListener("input", autoDojLogin);
+
+  document.getElementById("btn-gen-doj-pass").addEventListener("click", () => {
+    document.getElementById("doj-new-pass").value = generatePassword(10);
+  });
+
+  document.getElementById("admin-create-doj-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-submit-new-doj");
+    const box = document.getElementById("created-doj-creds-box");
+    btn.disabled = true;
+
+    const loginId = dojLogin.value.trim();
+    const password = document.getElementById("doj-new-pass").value.trim();
+    const dojTitle = document.getElementById("doj-new-title").value;
+
+    try {
+      await createDojAccountAsAdmin({
+        loginId,
+        firstName: dojFn.value.trim(),
+        lastName: dojLn.value.trim(),
+        dojTitle,
+        password
+      });
+      box.innerHTML = `<strong>Compte ${escapeHtml(dojTitle)} créé !</strong> Identifiant : <strong>${escapeHtml(loginId)}</strong> — Mot de passe : <strong>${escapeHtml(password)}</strong>`;
+      box.style.display = "block";
+      logAudit(ctx.officer, "Compte DOJ créé", `${dojFn.value.trim()} ${dojLn.value.trim()}`, dojTitle);
+      e.target.reset();
+      document.getElementById("doj-new-pass").value = generatePassword(10);
+      showToast(`Compte ${dojTitle} (${loginId}) créé !`, "success");
       await loadRoster();
     } catch (err) {
       console.error(err);

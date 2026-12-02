@@ -229,3 +229,40 @@ export async function changeOwnPassword(newPassword) {
   if (!auth.currentUser) throw new Error("Non connecté");
   await updatePassword(auth.currentUser, newPassword);
 }
+
+/**
+ * Permet au Super-Admin de créer un compte Procureur / Juge / DOJ (sans matricule ni grade LSPD)
+ */
+export async function createDojAccountAsAdmin({
+  loginId, firstName, lastName, dojTitle = "Procureur", password
+}) {
+  const cleanLogin = loginId.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  const email = normalizeIdentifier(cleanLogin);
+  const secAuth = getSecondaryAuth();
+
+  const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+  const uid = cred.user.uid;
+
+  const profile = {
+    uid,
+    badgeNumber: cleanLogin,
+    firstName: firstName.trim(),
+    lastName: lastName.trim(),
+    callsign: "DOJ",
+    department: "DOJ",
+    rankId: "officer_1",
+    dojTitle: dojTitle.trim() || "Procureur",
+    roles: ["doj"],
+    certifications: [],
+    isAdmin: false,
+    hiddenFromDispatch: true,
+    suspended: false,
+    status: "10-10",
+    createdAt: serverTimestamp(),
+    lastSeen: serverTimestamp()
+  };
+
+  await setDoc(doc(db, "officers", uid), profile);
+  await signOut(secAuth);
+  return profile;
+}

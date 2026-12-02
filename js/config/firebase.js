@@ -1,6 +1,6 @@
-// Configuration Firebase - MDT Police Projet (CDN ES Modules pour GitHub Pages)
+// Configuration Firebase - MDT Police Projet (Session isolée par onglet pour multi-comptes)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 export const firebaseConfig = {
@@ -16,6 +16,9 @@ export const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+
+// Persistance par onglet : permet d'ouvrir 1 onglet Admin, 1 onglet DOJ, 1 onglet Officier en même temps
+setPersistence(auth, browserSessionPersistence).catch(() => {});
 
 // Instance secondaire utilisée par le Super-Admin pour créer des comptes sans être déconnecté
 let secondaryApp = null;

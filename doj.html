@@ -35,7 +35,7 @@
           <span class="officer-name" id="doj-fullname">Chargement...</span>
           <span class="badge-pill gold" id="doj-badge">#---</span>
         </div>
-        <div class="officer-rank">Procureur / Magistrat (DOJ)</div>
+        <div class="officer-rank" id="doj-title-label">Procureur / DOJ</div>
       </div>
 
       <nav class="nav-menu">
@@ -103,7 +103,8 @@
       if (!isDoj) { window.location.href = "dashboard.html"; return; }
 
       document.getElementById("doj-fullname").textContent = `${currentProfile.firstName} ${currentProfile.lastName}`;
-      document.getElementById("doj-badge").textContent = `#${currentProfile.badgeNumber}`;
+      document.getElementById("doj-badge").textContent = "DOJ";
+      document.getElementById("doj-title-label").textContent = currentProfile.dojTitle || "Procureur / DOJ";
 
       renderTab("warrants");
     });
