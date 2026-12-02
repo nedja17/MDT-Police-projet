@@ -31,12 +31,12 @@
     <form id="login-form">
       <div class="form-group">
         <label for="login-badge">Matricule (LSPD) ou Identifiant (DOJ)</label>
-        <input type="text" id="login-badge" placeholder="Ex: 001, 100 ou claire.moreau" required autocomplete="username" />
+        <input type="text" id="login-badge" required autocomplete="username" />
       </div>
 
       <div class="form-group">
         <label for="login-password">Mot de passe</label>
-        <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password" />
+        <input type="password" id="login-password" required autocomplete="current-password" />
       </div>
 
       <button type="submit" class="btn btn-primary btn-full" id="btn-login">
@@ -45,14 +45,13 @@
 
       <div class="form-hint" style="text-align:center; margin-top:14px;">
         <a href="citoyen.html" class="btn btn-secondary btn-sm btn-full" style="margin-bottom:10px;">Portail Public Citoyen (Pré-plainte & Most Wanted)</a>
-        Première installation ? <a href="setup.html" style="color:var(--accent-secondary);">setup.html</a>
       </div>
     </form>
 
     <form id="register-form" class="hidden">
-      <div class="form-row">
-        <div class="form-group"><label for="reg-badge">Matricule</label><input type="text" id="reg-badge" placeholder="Ex: 405" required /></div>
-        <div class="form-group"><label for="reg-callsign">Indicatif</label><input type="text" id="reg-callsign" placeholder="Ex: 1-R-05" required /></div>
+      <div class="form-group">
+        <label for="reg-badge">Matricule</label>
+        <input type="text" id="reg-badge" required />
       </div>
       <div class="form-row">
         <div class="form-group"><label for="reg-firstname">Prénom</label><input type="text" id="reg-firstname" required /></div>
@@ -119,7 +118,7 @@
       try {
         await registerOfficer({
           badgeNumber: document.getElementById("reg-badge").value,
-          callsign: document.getElementById("reg-callsign").value,
+          callsign: "",
           firstName: document.getElementById("reg-firstname").value,
           lastName: document.getElementById("reg-lastname").value,
           password: document.getElementById("reg-password").value
