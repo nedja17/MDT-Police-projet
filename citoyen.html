@@ -31,7 +31,6 @@
         <button type="button" class="sub-tab active" data-ptab="complaint">Déposer une Pré-Plainte en ligne</button>
         <button type="button" class="sub-tab" data-ptab="wanted">Avis de Recherche (Most Wanted)</button>
         <button type="button" class="sub-tab" data-ptab="apply">Postuler au LSPD / LSSD</button>
-        <button type="button" class="sub-tab" data-ptab="ppa">Demander un PPA</button>
       </div>
       <span class="badge-pill green">SERVICE PUBLIC EN LIGNE — 24/7</span>
     </div>
@@ -140,30 +139,6 @@
         </div>
       </div>
     </div>
-
-    <!-- ONGLET 4 : DEMANDER UN PPA CIVIL -->
-    <div id="pub-tab-ppa" class="hidden">
-      <div class="panel" style="max-width:740px; margin:0 auto;">
-        <div class="panel-header">
-          <div>
-            <h3>Demande de Permis Port d'Arme (PPA Civil)</h3>
-            <div class="form-hint">Réservé aux citoyens au casier judiciaire vierge. Validation soumise à enquête LSPD.</div>
-          </div>
-        </div>
-        <div class="panel-body">
-          <div id="ppa-pub-alert" class="alert-box"></div>
-          <form id="public-ppa-form">
-            <div class="form-row">
-              <div class="form-group"><label>Prénom & Nom complet</label><input type="text" id="ppa-name" placeholder="Ex: Chloe Carter" required /></div>
-              <div class="form-group"><label>Téléphone</label><input type="text" id="ppa-phone" placeholder="555-0144" required /></div>
-            </div>
-            <div class="form-group"><label>Profession / Activité</label><input type="text" id="ppa-job" placeholder="Ex: Agent immobilier, Gérant commerce..." required /></div>
-            <div class="form-group"><label>Motif de la demande de PPA</label><textarea id="ppa-reason" placeholder="Expliquez pourquoi vous demandez un permis de port d'arme..." required></textarea></div>
-            <button type="submit" class="btn btn-primary btn-full" id="btn-ppa-submit">Déposer ma demande de PPA</button>
-          </form>
-        </div>
-      </div>
-    </div>
   </main>
 
   <script type="module">
@@ -182,7 +157,6 @@
         document.getElementById("pub-tab-complaint").classList.toggle("hidden", t !== "complaint");
         document.getElementById("pub-tab-wanted").classList.toggle("hidden", t !== "wanted");
         document.getElementById("pub-tab-apply").classList.toggle("hidden", t !== "apply");
-        document.getElementById("pub-tab-ppa").classList.toggle("hidden", t !== "ppa");
       });
     });
 
@@ -249,35 +223,6 @@
       } finally {
         btn.disabled = false;
         btn.textContent = "Envoyer ma candidature à l'Académie";
-      }
-    });
-
-
-    document.getElementById("public-ppa-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById("btn-ppa-submit");
-      const box = document.getElementById("ppa-pub-alert");
-      btn.disabled = true;
-      btn.textContent = "Envoi...";
-      try {
-        await addDoc(collection(db, "ppa_requests"), {
-          fullName: document.getElementById("ppa-name").value.trim(),
-          phone: document.getElementById("ppa-phone").value.trim(),
-          job: document.getElementById("ppa-job").value.trim(),
-          reason: document.getElementById("ppa-reason").value.trim(),
-          status: "En attente",
-          createdAt: serverTimestamp()
-        });
-        box.className = "alert-box success";
-        box.textContent = "Votre demande de PPA a bien été transmise au LSPD !";
-        e.target.reset();
-      } catch (err) {
-        console.error(err);
-        box.className = "alert-box error";
-        box.textContent = "Erreur lors de l'envoi (vérifiez les règles Firestore v7.0).";
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Déposer ma demande de PPA";
       }
     });
 
