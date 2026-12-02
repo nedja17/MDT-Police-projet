@@ -1,4 +1,4 @@
-// Module Planning Dispatch Hebdomadaire + Page Résumé de la Semaine + Liaison Absences (LOA)
+// Module Planning Dispatch Hebdomadaire + Résumé Semaine + Liaison Absences (LOA)
 import { db } from "../config/firebase.js";
 import { getRankById, getRankLevel, isHighAdmin } from "../config/ranks.js";
 import { escapeHtml, showToast } from "../core/utils.js";
@@ -131,6 +131,18 @@ function renderCurrentTab(ctx, canEdit) {
   }
 }
 
+function formatUnitMembers(u) {
+  const parts = [u.driver];
+  if (u.partner) parts.push(u.partner);
+  if (u.partner2) parts.push(u.partner2);
+  return parts;
+}
+
+function formatUnitVehicles(u) {
+  if (Array.isArray(u.vehicles) && u.vehicles.length) return u.vehicles;
+  return u.vehicle ? [u.vehicle] : [];
+}
+
 function renderWeeklySummary() {
   const wrap = document.getElementById("dispatch-day-content");
   if (!wrap) return;
@@ -164,16 +176,20 @@ function renderWeeklySummary() {
                 <div style="display:flex; flex-direction:column; gap:6px;">
                   ${units.length === 0
                     ? `<div style="font-size:0.78rem; color:var(--text-muted);">Aucun équipage planifié.</div>`
-                    : units.map((u) => `
-                      <div style="background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:6px; padding:7px 9px; font-size:0.78rem;">
-                        <div style="display:flex; justify-content:space-between;">
-                          <span class="badge-pill" style="font-size:0.68rem;">${escapeHtml(u.callsign)}</span>
-                          <span style="color:var(--text-muted);">${escapeHtml(u.sector || "")}</span>
+                    : units.map((u) => {
+                      const members = formatUnitMembers(u);
+                      const vehs = formatUnitVehicles(u);
+                      return `
+                        <div style="background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:6px; padding:7px 9px; font-size:0.78rem;">
+                          <div style="display:flex; justify-content:space-between;">
+                            <span class="badge-pill" style="font-size:0.68rem;">${escapeHtml(u.callsign)}</span>
+                            <span style="color:var(--text-muted); font-size:0.72rem;">${members.length} agent(s)</span>
+                          </div>
+                          <div style="margin-top:4px;"><strong>${escapeHtml(members[0])}</strong>${members.slice(1).map((m) => ` + ${escapeHtml(m)}`).join("")}</div>
+                          <div style="font-size:0.72rem; color:var(--accent-secondary);">${vehs.map((v) => escapeHtml(v)).join(" • ")}</div>
                         </div>
-                        <div style="margin-top:4px;"><strong>${escapeHtml(u.driver)}</strong>${u.partner ? ` + ${escapeHtml(u.partner)}` : ""}</div>
-                        <div style="font-size:0.72rem; color:var(--accent-secondary);">${escapeHtml(u.vehicle)}</div>
-                      </div>
-                    `).join("")
+                      `;
+                    }).join("")
                   }
                 </div>
               </div>
@@ -192,7 +208,8 @@ function renderWeeklySummary() {
         <div class="section">
           <h2>${d.label} — WC : ${escapeHtml(data.watchCommander || "Non assigné")}</h2>
           ${data.notes ? `<div style="font-size:12px; margin-bottom:6px;"><em>Consignes : ${escapeHtml(data.notes)}</em></div>` : ""}
-          <div class="box">${units.length ? units.map((u) => `[${u.callsign}] ${u.driver}${u.partner ? " + " + u.partner : ""} — ${u.vehicle} (${u.sector || "Général"})`).join("\n") : "Aucun équipage planifié."}</div>
+          <div class="box">${units.length ? units.map((u) => `[${u.callsign}] ${formatUnitMembers(u).join(" + ")} — ${formatUnitVehicles(u).join(" / ")}`).join("
+") : "Aucun équipage planifié."}</div>
         </div>
       `;
     }).join("");
@@ -208,7 +225,15 @@ function renderDayView(ctx, canEdit) {
   const data = scheduleData[activeDay] || { watchCommander: "Non assigné", notes: "", units: [] };
   const units = Array.isArray(data.units) ? data.units : [];
 
-  const offOptions = officersList.map((o) => {
+  // Officiers triés du grade le plus haut au plus bas (pour Watch Commander & équipages)
+  const officersByRank = [...officersList].sort((a, b) => {
+    const la = getRankById(a.rankId, ctx.ranks).level;
+    const lb = getRankById(b.rankId, ctx.ranks).level;
+    if (lb !== la) return lb - la;
+    return String(a.lastName).localeCompare(String(b.lastName));
+  });
+
+  const offOptions = officersByRank.map((o) => {
     const r = getRankById(o.rankId, ctx.ranks);
     const label = `${o.firstName} ${o.lastName} (#${o.badgeNumber} - ${r.badge})`;
     return `<option value="${escapeHtml(label)}" data-badge="${escapeHtml(o.badgeNumber)}" data-level="${r.level}">${escapeHtml(label)}</option>`;
@@ -218,12 +243,17 @@ function renderDayView(ctx, canEdit) {
     ? policeVehicles.map((v) => `<option value="${escapeHtml(v.model + " [" + v.plate + "]")}">${escapeHtml(v.model)} — ${escapeHtml(v.plate)}</option>`).join("")
     : `<option value="Crown Victoria [LSPD-01]">Crown Victoria [LSPD-01]</option><option value="Buffalo STX [LSPD-02]">Buffalo STX [LSPD-02]</option>`;
 
+  const motoList = policeVehicles.filter((v) => (v.model || "").toLowerCase().includes("moto") || (v.model || "").toLowerCase().includes("hakuchou"));
+  const motoOptions = (motoList.length ? motoList : policeVehicles).map((v) =>
+    `<option value="${escapeHtml(v.model + " [" + v.plate + "]")}">${escapeHtml(v.model)} — ${escapeHtml(v.plate)}</option>`
+  ).join("") || `<option value="Moto Police Hakuchou [LSPD-M1]">Moto Police Hakuchou [LSPD-M1]</option>`;
+
   wrap.innerHTML = `
     <div class="panel" style="border-left:4px solid var(--accent-gold);">
       <div class="panel-header">
         <div>
           <h3>Watch Commander — ${dayObj.label}</h3>
-          <div class="form-hint">Superviseur responsable du dispatch et des patrouilles pour la journée.</div>
+          <div class="form-hint">Superviseur responsable du dispatch et des patrouilles pour la journée (trié du plus haut grade au plus bas).</div>
         </div>
         <span class="badge-pill gold" style="font-size:0.85rem; padding:5px 12px;">
           WC : ${escapeHtml(data.watchCommander || "Non assigné")}
@@ -232,19 +262,19 @@ function renderDayView(ctx, canEdit) {
       ${canEdit ? `
         <div class="panel-body" style="padding:14px 18px;">
           <form id="wc-form" style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
-            <div style="flex:1; min-width:220px;">
+            <div style="flex:1; min-width:240px;">
               <label>Assigner le Watch Commander</label>
               <select id="wc-select">
                 <option value="Non assigné">— Non assigné —</option>
-                ${officersList.map((o) => {
+                ${officersByRank.map((o) => {
                   const r = getRankById(o.rankId, ctx.ranks);
                   const val = `${o.firstName} ${o.lastName} (#${o.badgeNumber} - ${r.badge})`;
-                  return `<option value="${escapeHtml(val)}" ${data.watchCommander === val ? "selected" : ""}>${escapeHtml(val)}</option>`;
+                  return `<option value="${escapeHtml(val)}" ${data.watchCommander === val ? "selected" : ""}>[${r.badge}] ${escapeHtml(o.firstName)} ${escapeHtml(o.lastName)} (#${escapeHtml(o.badgeNumber)})</option>`;
                 }).join("")}
               </select>
             </div>
             <div style="flex:2; min-width:240px;">
-              <label>Consignes du jour (Secteurs, opérations spéciales...)</label>
+              <label>Consignes du jour (opérations spéciales, priorités...)</label>
               <input type="text" id="wc-notes" value="${escapeHtml(data.notes || "")}" placeholder="Ex: Vigilance renforcée Vinewood & Pacific Bank" />
             </div>
             <button type="submit" class="btn btn-primary btn-sm">Enregistrer WC</button>
@@ -270,7 +300,7 @@ function renderDayView(ctx, canEdit) {
                     <option value="PAPA">PAPA (Patrouille)</option>
                     <option value="ADAM">ADAM (Binôme)</option>
                     <option value="LINCOLN">LINCOLN (Solo)</option>
-                    <option value="MARY">MARY (Moto)</option>
+                    <option value="MARY">MARY (Moto — Multi-motos)</option>
                     <option value="DAVID">DAVID (SWAT)</option>
                     <option value="AIR">AIR (Hélico)</option>
                     <option value="KING">KING (K9)</option>
@@ -278,32 +308,50 @@ function renderDayView(ctx, canEdit) {
                 </div>
               </div>
               <div class="form-group">
-                <label>Conducteur (Officier 1)</label>
+                <label>Officier 1 (Conducteur)</label>
                 <select id="crew-driver" required>
                   <option value="">— Choisir —</option>
                   ${offOptions}
                 </select>
               </div>
               <div class="form-group">
-                <label>Coéquipier (Officier 2 — optionnel)</label>
+                <label>Officier 2 (Coéquipier — optionnel)</label>
                 <select id="crew-partner">
-                  <option value="">— Patrouille Solo —</option>
+                  <option value="">— Aucun —</option>
                   ${offOptions}
                 </select>
               </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label>Indicatif généré (Modifiable)</label>
-                  <input type="text" id="crew-callsign" placeholder="Ex: 22 PAPA 110" required />
-                </div>
-                <div class="form-group">
-                  <label>Secteur / Horaires</label>
-                  <input type="text" id="crew-sector" placeholder="Ex: Centre-Ville (20h-00h)" />
-                </div>
+              <div class="form-group">
+                <label>Officier 3 (3ème binôme — optionnel)</label>
+                <select id="crew-partner2">
+                  <option value="">— Aucun —</option>
+                  ${offOptions}
+                </select>
               </div>
               <div class="form-group">
-                <label>Véhicule de service LSPD</label>
+                <label>Indicatif généré (Modifiable)</label>
+                <input type="text" id="crew-callsign" placeholder="Ex: 22 PAPA 110" required />
+              </div>
+              <div class="form-group">
+                <label id="crew-veh1-label">Véhicule de service LSPD</label>
                 <select id="crew-vehicle" required>${vehOptions}</select>
+              </div>
+              <div id="mary-extra-motos" class="hidden" style="background:var(--bg-input); border:1px solid var(--border-subtle); border-radius:8px; padding:10px; margin-bottom:14px;">
+                <div style="font-size:0.74rem; color:var(--accent-secondary); font-weight:700; margin-bottom:8px; text-transform:uppercase;">Patrouille MARY — Motos supplémentaires</div>
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label>Moto 2 (optionnel)</label>
+                  <select id="crew-moto2">
+                    <option value="">— Aucune —</option>
+                    ${motoOptions}
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>Moto 3 (optionnel)</label>
+                  <select id="crew-moto3">
+                    <option value="">— Aucune —</option>
+                    ${motoOptions}
+                  </select>
+                </div>
               </div>
               <button type="submit" class="btn btn-primary btn-full">+ Ajouter au planning</button>
             </form>
@@ -321,29 +369,34 @@ function renderDayView(ctx, canEdit) {
             <thead>
               <tr>
                 <th>Indicatif</th>
-                <th>Équipage (Qui monte avec qui)</th>
-                <th>Véhicule LSPD</th>
-                <th>Secteur / Créneau</th>
+                <th>Équipage (Jusqu'à 3 agents)</th>
+                <th>Véhicule(s) LSPD</th>
                 ${canEdit ? `<th>Action</th>` : ""}
               </tr>
             </thead>
             <tbody>
               ${units.length === 0
-                ? `<tr><td colspan="${canEdit ? 5 : 4}" style="text-align:center; color:var(--text-secondary); padding:28px;">Aucun équipage planifié pour ${dayObj.label}.</td></tr>`
-                : units.map((u, idx) => `
-                  <tr>
-                    <td>${canEdit
-                      ? `<div style="display:flex; gap:4px; align-items:center;"><input type="text" class="edit-crew-cs" data-idx="${idx}" value="${escapeHtml(u.callsign)}" style="max-width:130px; padding:4px 7px; font-size:0.78rem; font-weight:700;" /><button type="button" class="btn btn-secondary btn-sm btn-save-cs" data-idx="${idx}" title="Enregistrer l'indicatif">✓</button></div>`
-                      : `<span class="badge-pill">${escapeHtml(u.callsign)}</span>`}</td>
-                    <td>
-                      <div><strong>${escapeHtml(u.driver)}</strong></div>
-                      ${u.partner ? `<div style="font-size:0.8rem; color:var(--accent-secondary);">+ ${escapeHtml(u.partner)}</div>` : `<div style="font-size:0.75rem; color:var(--text-muted);">Patrouille Solo</div>`}
-                    </td>
-                    <td><strong>${escapeHtml(u.vehicle)}</strong></td>
-                    <td style="font-size:0.82rem; color:var(--text-secondary);">${escapeHtml(u.sector || "Patrouille générale")}</td>
-                    ${canEdit ? `<td><button class="btn btn-danger btn-sm btn-rem-crew" data-idx="${idx}">Retirer</button></td>` : ""}
-                  </tr>
-                `).join("")
+                ? `<tr><td colspan="${canEdit ? 4 : 3}" style="text-align:center; color:var(--text-secondary); padding:28px;">Aucun équipage planifié pour ${dayObj.label}.</td></tr>`
+                : units.map((u, idx) => {
+                  const members = formatUnitMembers(u);
+                  const vehs = formatUnitVehicles(u);
+                  return `
+                    <tr>
+                      <td>${canEdit
+                        ? `<div style="display:flex; gap:4px; align-items:center;"><input type="text" class="edit-crew-cs" data-idx="${idx}" value="${escapeHtml(u.callsign)}" style="max-width:135px; padding:4px 7px; font-size:0.78rem; font-weight:700;" /><button type="button" class="btn btn-secondary btn-sm btn-save-cs" data-idx="${idx}" title="Enregistrer l'indicatif">✓</button></div>`
+                        : `<span class="badge-pill">${escapeHtml(u.callsign)}</span>`}</td>
+                      <td>
+                        <div><strong>${escapeHtml(members[0])}</strong></div>
+                        ${members.slice(1).map((m) => `<div style="font-size:0.8rem; color:var(--accent-secondary);">+ ${escapeHtml(m)}</div>`).join("")}
+                        ${members.length === 1 ? `<div style="font-size:0.75rem; color:var(--text-muted);">Patrouille Solo</div>` : ""}
+                      </td>
+                      <td>
+                        ${vehs.map((v, vi) => `<div style="${vi === 0 ? "font-weight:700;" : "font-size:0.82rem; color:var(--accent-secondary);"}">${vi > 0 ? "+ " : ""}${escapeHtml(v)}</div>`).join("")}
+                      </td>
+                      ${canEdit ? `<td><button class="btn btn-danger btn-sm btn-rem-crew" data-idx="${idx}">Retirer</button></td>` : ""}
+                    </tr>
+                  `;
+                }).join("")
               }
             </tbody>
           </table>
@@ -365,28 +418,35 @@ function renderDayView(ctx, canEdit) {
       showToast(`Watch Commander de ${dayObj.label} mis à jour.`, "success");
     });
 
+    const toggleMaryMotos = () => {
+      const isMary = document.getElementById("crew-type")?.value === "MARY";
+      document.getElementById("mary-extra-motos")?.classList.toggle("hidden", !isMary);
+      const lbl = document.getElementById("crew-veh1-label");
+      if (lbl) lbl.textContent = isMary ? "Moto 1 (Officier 1)" : "Véhicule de service LSPD";
+    };
+
     const updateAutoCallsign = () => {
+      toggleMaryMotos();
       const st = (document.getElementById("crew-station")?.value || "22").trim();
       const tp = document.getElementById("crew-type")?.value || "PAPA";
-      const dSel = document.getElementById("crew-driver");
-      const pSel = document.getElementById("crew-partner");
-      const dOpt = dSel?.options[dSel.selectedIndex];
-      const pOpt = pSel?.options[pSel.selectedIndex];
+      const selects = ["crew-driver", "crew-partner", "crew-partner2"];
 
       let bestBadge = "";
       let bestLvl = -1;
-      if (dOpt && dOpt.dataset.badge) {
-        bestBadge = dOpt.dataset.badge;
-        bestLvl = Number(dOpt.dataset.level || 0);
-      }
-      if (pOpt && pOpt.dataset.badge && Number(pOpt.dataset.level || 0) > bestLvl) {
-        bestBadge = pOpt.dataset.badge;
-      }
+      selects.forEach((id) => {
+        const sel = document.getElementById(id);
+        const opt = sel?.options[sel.selectedIndex];
+        if (opt && opt.dataset.badge && Number(opt.dataset.level || 0) > bestLvl) {
+          bestBadge = opt.dataset.badge;
+          bestLvl = Number(opt.dataset.level || 0);
+        }
+      });
       if (bestBadge) {
         document.getElementById("crew-callsign").value = `${st} ${tp} ${bestBadge}`.toUpperCase();
       }
     };
-    ["crew-station", "crew-type", "crew-driver", "crew-partner"].forEach((id) => {
+
+    ["crew-station", "crew-type", "crew-driver", "crew-partner", "crew-partner2"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", updateAutoCallsign);
       document.getElementById(id)?.addEventListener("input", updateAutoCallsign);
     });
@@ -410,12 +470,23 @@ function renderDayView(ctx, canEdit) {
 
     document.getElementById("add-crew-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const isMary = document.getElementById("crew-type").value === "MARY";
+      const v1 = document.getElementById("crew-vehicle").value;
+      const vehicles = [v1];
+      if (isMary) {
+        const m2 = document.getElementById("crew-moto2").value;
+        const m3 = document.getElementById("crew-moto3").value;
+        if (m2) vehicles.push(m2);
+        if (m3) vehicles.push(m3);
+      }
+
       const newUnit = {
         callsign: document.getElementById("crew-callsign").value.trim().toUpperCase(),
-        sector: document.getElementById("crew-sector").value.trim(),
         driver: document.getElementById("crew-driver").value,
         partner: document.getElementById("crew-partner").value,
-        vehicle: document.getElementById("crew-vehicle").value
+        partner2: document.getElementById("crew-partner2").value,
+        vehicle: v1,
+        vehicles
       };
       await setDoc(doc(db, "dispatch_schedule", activeDay), {
         watchCommander: data.watchCommander || "Non assigné",
@@ -425,6 +496,7 @@ function renderDayView(ctx, canEdit) {
         updatedAt: serverTimestamp()
       });
       e.target.reset();
+      toggleMaryMotos();
       showToast("Équipage ajouté au planning !", "success");
     });
 
