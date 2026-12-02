@@ -5,6 +5,8 @@ import { renderDispatch, cleanupDispatch } from "../modules/dispatch.js";
 import { renderMap, cleanupMap } from "../modules/map.js";
 import { renderJustice, cleanupJustice } from "../modules/justice.js";
 import { renderRecruitment, cleanupRecruitment } from "../modules/recruitment.js";
+import { renderPpa, cleanupPpa } from "../modules/ppa.js";
+import { renderStats } from "../modules/stats.js";
 import { renderComms, cleanupComms } from "../modules/comms.js";
 import { renderIntranet, cleanupIntranet } from "../modules/intranet.js";
 import { renderEvidence, cleanupEvidence } from "../modules/evidence.js";
@@ -33,6 +35,8 @@ const ROUTE_TITLES = {
   registry:   "Registre Armes & Véhicules",
   reports:    "Rapports d'Intervention & Code Pénal",
   justice:    "Espace Justice / Procureur (DOJ) — Mandats",
+  ppa:        "Demandes de Permis Port d'Arme (PPA Civil)",
+  stats:      "Statistiques & Indicateurs du Département",
   recruitment:"Recrutement & Académie LSPD / LSSD",
   discipline: "Dossier RH — Blâmes, Avertissements & Médailles",
   absences:   "Demandes d'Absences & Congés (LOA)",
@@ -66,6 +70,7 @@ function cleanupAll() {
   cleanupMap();
   cleanupJustice();
   cleanupRecruitment();
+  cleanupPpa();
   cleanupComms();
   cleanupIntranet();
   cleanupEvidence();
@@ -115,6 +120,8 @@ function navigate(force = false) {
     case "dispatch":   renderDispatch(container, ctx);   break;
     case "map":        renderMap(container, ctx);        break;
     case "justice":    renderJustice(container, ctx);    break;
+    case "ppa":        renderPpa(container, ctx);        break;
+    case "stats":      renderStats(container, ctx);      break;
     case "recruitment":renderRecruitment(container, ctx);break;
     case "comms":      renderComms(container, ctx);      break;
     case "intranet":   renderIntranet(container, ctx);   break;

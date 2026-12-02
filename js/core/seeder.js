@@ -641,6 +641,16 @@ export async function populateRealisticDatabase(onStatus) {
     ops.push({ ref: doc(db, "justice_warrants", j.id), data: { ...j, createdAt: serverTimestamp() } });
   }
 
+
+  // 12. DEMANDES DE PPA CIVIL (v7.0)
+  const samplePpa = [
+    { id: "ppa_01", fullName: "Chloe Carter", phone: "555-3412", job: "Agent immobilier", reason: "Protection personnelle lors des visites tardives sur Vinewood Hills.", status: "En attente" },
+    { id: "ppa_02", fullName: "Owen Foster", phone: "555-7743", job: "Gérant commerce", reason: "Suite au cambriolage de mon domicile, je souhaite disposer d'une arme légale enregistrée.", status: "En attente" }
+  ];
+  for (const p of samplePpa) {
+    ops.push({ ref: doc(db, "ppa_requests", p.id), data: { ...p, createdAt: serverTimestamp() } });
+  }
+
   log(`Envoi de ${ops.length} enregistrements vers Firebase...`);
   await commitOpsInBatches(ops, (done, total) => {
     log(`Synchronisation Firebase : ${done} / ${total} éléments enregistrés...`);
