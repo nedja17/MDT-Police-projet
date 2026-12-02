@@ -211,7 +211,7 @@ function renderDayView(ctx, canEdit) {
   const offOptions = officersList.map((o) => {
     const r = getRankById(o.rankId, ctx.ranks);
     const label = `${o.firstName} ${o.lastName} (#${o.badgeNumber} - ${r.badge})`;
-    return `<option value="${escapeHtml(label)}">${escapeHtml(label)}</option>`;
+    return `<option value="${escapeHtml(label)}" data-badge="${escapeHtml(o.badgeNumber)}" data-level="${r.level}">${escapeHtml(label)}</option>`;
   }).join("");
 
   const vehOptions = policeVehicles.length
@@ -261,12 +261,20 @@ function renderDayView(ctx, canEdit) {
             <form id="add-crew-form">
               <div class="form-row">
                 <div class="form-group">
-                  <label>Indicatif Patrouille</label>
-                  <input type="text" id="crew-callsign" placeholder="Ex: Adam-12" required />
+                  <label>N° Station</label>
+                  <input type="text" id="crew-station" value="22" placeholder="Ex: 22" required />
                 </div>
                 <div class="form-group">
-                  <label>Secteur / Horaires</label>
-                  <input type="text" id="crew-sector" placeholder="Ex: Centre-Ville (20h-00h)" />
+                  <label>Type Patrouille</label>
+                  <select id="crew-type">
+                    <option value="PAPA">PAPA (Patrouille)</option>
+                    <option value="ADAM">ADAM (Binôme)</option>
+                    <option value="LINCOLN">LINCOLN (Solo)</option>
+                    <option value="MARY">MARY (Moto)</option>
+                    <option value="DAVID">DAVID (SWAT)</option>
+                    <option value="AIR">AIR (Hélico)</option>
+                    <option value="KING">KING (K9)</option>
+                  </select>
                 </div>
               </div>
               <div class="form-group">
@@ -279,9 +287,19 @@ function renderDayView(ctx, canEdit) {
               <div class="form-group">
                 <label>Coéquipier (Officier 2 — optionnel)</label>
                 <select id="crew-partner">
-                  <option value="">— Patrouille Solo (Lincoln) —</option>
+                  <option value="">— Patrouille Solo —</option>
                   ${offOptions}
                 </select>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Indicatif généré (Modifiable)</label>
+                  <input type="text" id="crew-callsign" placeholder="Ex: 22 PAPA 110" required />
+                </div>
+                <div class="form-group">
+                  <label>Secteur / Horaires</label>
+                  <input type="text" id="crew-sector" placeholder="Ex: Centre-Ville (20h-00h)" />
+                </div>
               </div>
               <div class="form-group">
                 <label>Véhicule de service LSPD</label>
@@ -314,7 +332,9 @@ function renderDayView(ctx, canEdit) {
                 ? `<tr><td colspan="${canEdit ? 5 : 4}" style="text-align:center; color:var(--text-secondary); padding:28px;">Aucun équipage planifié pour ${dayObj.label}.</td></tr>`
                 : units.map((u, idx) => `
                   <tr>
-                    <td><span class="badge-pill">${escapeHtml(u.callsign)}</span></td>
+                    <td>${canEdit
+                      ? `<div style="display:flex; gap:4px; align-items:center;"><input type="text" class="edit-crew-cs" data-idx="${idx}" value="${escapeHtml(u.callsign)}" style="max-width:130px; padding:4px 7px; font-size:0.78rem; font-weight:700;" /><button type="button" class="btn btn-secondary btn-sm btn-save-cs" data-idx="${idx}" title="Enregistrer l'indicatif">✓</button></div>`
+                      : `<span class="badge-pill">${escapeHtml(u.callsign)}</span>`}</td>
                     <td>
                       <div><strong>${escapeHtml(u.driver)}</strong></div>
                       ${u.partner ? `<div style="font-size:0.8rem; color:var(--accent-secondary);">+ ${escapeHtml(u.partner)}</div>` : `<div style="font-size:0.75rem; color:var(--text-muted);">Patrouille Solo</div>`}
@@ -343,6 +363,49 @@ function renderDayView(ctx, canEdit) {
         updatedAt: serverTimestamp()
       });
       showToast(`Watch Commander de ${dayObj.label} mis à jour.`, "success");
+    });
+
+    const updateAutoCallsign = () => {
+      const st = (document.getElementById("crew-station")?.value || "22").trim();
+      const tp = document.getElementById("crew-type")?.value || "PAPA";
+      const dSel = document.getElementById("crew-driver");
+      const pSel = document.getElementById("crew-partner");
+      const dOpt = dSel?.options[dSel.selectedIndex];
+      const pOpt = pSel?.options[pSel.selectedIndex];
+
+      let bestBadge = "";
+      let bestLvl = -1;
+      if (dOpt && dOpt.dataset.badge) {
+        bestBadge = dOpt.dataset.badge;
+        bestLvl = Number(dOpt.dataset.level || 0);
+      }
+      if (pOpt && pOpt.dataset.badge && Number(pOpt.dataset.level || 0) > bestLvl) {
+        bestBadge = pOpt.dataset.badge;
+      }
+      if (bestBadge) {
+        document.getElementById("crew-callsign").value = `${st} ${tp} ${bestBadge}`.toUpperCase();
+      }
+    };
+    ["crew-station", "crew-type", "crew-driver", "crew-partner"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("change", updateAutoCallsign);
+      document.getElementById(id)?.addEventListener("input", updateAutoCallsign);
+    });
+
+    wrap.querySelectorAll(".btn-save-cs").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const idx = Number(btn.dataset.idx);
+        const newCs = wrap.querySelector(`.edit-crew-cs[data-idx="${idx}"]`).value.trim().toUpperCase();
+        if (!newCs) return;
+        const nextUnits = units.map((u, i) => (i === idx ? { ...u, callsign: newCs } : u));
+        await setDoc(doc(db, "dispatch_schedule", activeDay), {
+          watchCommander: data.watchCommander || "Non assigné",
+          notes: data.notes || "",
+          units: nextUnits,
+          updatedBy: `#${ctx.officer.badgeNumber}`,
+          updatedAt: serverTimestamp()
+        });
+        showToast(`Indicatif mis à jour : ${newCs}`, "success");
+      });
     });
 
     document.getElementById("add-crew-form").addEventListener("submit", async (e) => {

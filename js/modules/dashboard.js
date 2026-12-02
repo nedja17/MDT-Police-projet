@@ -44,7 +44,6 @@ export function renderDashboard(container, ctx) {
         <table>
           <thead>
             <tr>
-              <th>Indicatif</th>
               <th>Matricule</th>
               <th>Officier</th>
               <th>Grade</th>
@@ -53,7 +52,7 @@ export function renderDashboard(container, ctx) {
             </tr>
           </thead>
           <tbody id="live-units-tbody">
-            <tr><td colspan="6" style="text-align:center; color: var(--text-secondary);">Chargement des unités...</td></tr>
+            <tr><td colspan="5" style="text-align:center; color: var(--text-secondary);">Chargement des unités...</td></tr>
           </tbody>
         </table>
       </div>
@@ -80,7 +79,7 @@ export function renderDashboard(container, ctx) {
       elTotal.textContent = visible.length;
 
       if (visible.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color: var(--text-secondary);">Aucune unité visible actuellement.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color: var(--text-secondary);">Aucune unité visible actuellement.</td></tr>`;
         return;
       }
 
@@ -99,7 +98,6 @@ export function renderDashboard(container, ctx) {
 
         return `
           <tr>
-            <td><strong>${escapeHtml(off.callsign || "-")}</strong></td>
             <td><span class="badge-pill">#${escapeHtml(off.badgeNumber)}</span></td>
             <td>${escapeHtml(off.firstName)} ${escapeHtml(off.lastName)}</td>
             <td>${escapeHtml(rank.label)}</td>

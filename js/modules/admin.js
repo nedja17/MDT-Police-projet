@@ -57,11 +57,11 @@ export async function renderAdmin(container, ctx) {
       </div>
     </div>
 
-    <!-- 1. GESTION DES COMPTES & ATTRIBUTION DE RÔLES -->
+    <!-- 1. GESTION DES COMPTES (LSPD & DOJ SÉPARÉS) -->
     <div id="admin-tab-accounts">
       <div class="panel">
         <div class="panel-header">
-          <h3>Effectifs Complets (Comptes, Grades, Rôles & Mode Fantôme)</h3>
+          <h3>Effectifs Police (LSPD)</h3>
           <div class="action-group">
             <input type="text" id="roster-search" placeholder="Rechercher nom, matricule..." style="max-width:200px; padding:6px 10px; font-size:0.8rem;" />
             <select id="roster-sort" style="max-width:190px; padding:6px 10px; font-size:0.8rem;">
@@ -70,7 +70,6 @@ export async function renderAdmin(container, ctx) {
               <option value="name_asc">Trier : Nom (A → Z)</option>
               <option value="name_desc">Trier : Nom (Z → A)</option>
               <option value="badge_asc">Trier : Matricule (0 → 9)</option>
-              <option value="dept_asc">Trier : Département</option>
             </select>
             <button class="btn btn-secondary btn-sm" id="btn-seed-data">Réinitialiser Manuel/Salons</button>
             <button class="btn btn-secondary btn-sm" id="btn-refresh-roster">Actualiser</button>
@@ -82,8 +81,6 @@ export async function renderAdmin(container, ctx) {
               <tr>
                 <th>Matricule</th>
                 <th>Officier</th>
-                <th>Indicatif</th>
-                <th>Dépt.</th>
                 <th>Grade</th>
                 <th>Rôles & Certifications</th>
                 <th class="center">Admin</th>
@@ -92,7 +89,30 @@ export async function renderAdmin(container, ctx) {
               </tr>
             </thead>
             <tbody id="admin-roster-tbody">
-              <tr><td colspan="9" style="text-align:center; color:var(--text-secondary);">Chargement...</td></tr>
+              <tr><td colspan="7" style="text-align:center; color:var(--text-secondary);">Chargement...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" style="border-top:3px solid var(--accent-gold);">
+        <div class="panel-header">
+          <h3>Comptes Justice / Procureurs (DOJ) — Séparés du LSPD</h3>
+          <span class="badge-pill gold">PORTAIL JUSTICE</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Identifiant</th>
+                <th>Prénom & Nom</th>
+                <th>Fonction Justice</th>
+                <th>Statut</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-doj-tbody">
+              <tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Chargement...</td></tr>
             </tbody>
           </table>
         </div>
@@ -106,16 +126,9 @@ export async function renderAdmin(container, ctx) {
         <div class="panel-body">
           <div id="created-creds-box" class="alert-box success"></div>
           <form id="admin-create-form">
-            <div class="form-row-3">
-              <div class="form-group"><label>Matricule</label><input type="text" id="new-badge" placeholder="Ex: 205" required /></div>
-              <div class="form-group"><label>Indicatif</label><input type="text" id="new-callsign" placeholder="Ex: 1-L-05" required /></div>
-              <div class="form-group">
-                <label>Département</label>
-                <select id="new-dept">
-                  <option value="LSPD">LSPD</option>
-                  <option value="LSSD">LSSD (Sheriff)</option>
-                </select>
-              </div>
+            <div class="form-group">
+              <label>Matricule</label>
+              <input type="text" id="new-badge" placeholder="Ex: 500" required />
             </div>
             <div class="form-row">
               <div class="form-group"><label>Prénom</label><input type="text" id="new-fn" required /></div>
@@ -139,7 +152,7 @@ export async function renderAdmin(container, ctx) {
             <div class="form-group">
               <label>Rôles spéciaux à attribuer</label>
               <div class="checkbox-pills">
-                ${ctx.roles.map((r) => `
+                ${ctx.roles.filter((r) => r.id !== "doj").map((r) => `
                   <label class="checkbox-pill">
                     <input type="checkbox" class="new-role-cb" value="${r.id}" />
                     <span style="color:${r.color}; font-weight:600;">${escapeHtml(r.label)}</span>
@@ -378,8 +391,8 @@ export async function renderAdmin(container, ctx) {
     try {
       await createOfficerAsAdmin({
         badgeNumber,
-        callsign: document.getElementById("new-callsign").value.trim(),
-        department: document.getElementById("new-dept").value,
+        callsign: "",
+        department: "LSPD",
         firstName: document.getElementById("new-fn").value.trim(),
         lastName: document.getElementById("new-ln").value.trim(),
         rankId: document.getElementById("new-rank").value,
@@ -467,8 +480,63 @@ export async function renderAdmin(container, ctx) {
       return r ? r.level : 0;
     };
 
-    const filtered = rosterCache.filter((off) =>
-      `${off.badgeNumber} ${off.firstName} ${off.lastName} ${off.callsign || ""} ${off.department || ""}`.toLowerCase().includes(searchVal)
+    const isDojAccount = (o) => o.department === "DOJ" || ((o.roles || []).includes("doj") && !o.isAdmin);
+    const dojAccounts = rosterCache.filter(isDojAccount);
+    const lspdAccounts = rosterCache.filter((o) => !isDojAccount(o));
+
+    // Rendu du tableau séparé DOJ
+    const dojTbody = document.getElementById("admin-doj-tbody");
+    if (dojTbody) {
+      if (dojAccounts.length === 0) {
+        dojTbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Aucun compte Procureur / DOJ enregistré.</td></tr>`;
+      } else {
+        dojTbody.innerHTML = dojAccounts.map((d) => `
+          <tr style="${d.suspended ? "opacity:0.6;" : ""}">
+            <td><span class="badge-pill gold">${escapeHtml(d.badgeNumber)}</span></td>
+            <td><strong>${escapeHtml(d.firstName)} ${escapeHtml(d.lastName)}</strong></td>
+            <td>
+              <input type="text" class="doj-title-inp" data-uid="${d.uid}" value="${escapeHtml(d.dojTitle || "Procureur")}" style="max-width:170px; padding:5px 7px;" />
+            </td>
+            <td>${d.suspended ? '<span class="badge-pill red">SUSPENDU</span>' : '<span class="badge-pill green">ACTIF</span>'}</td>
+            <td>
+              <div class="action-group">
+                <button class="btn btn-primary btn-sm btn-save-doj" data-uid="${d.uid}">Sauver</button>
+                <button class="btn btn-warning btn-sm btn-susp-off" data-uid="${d.uid}" data-susp="${Boolean(d.suspended)}">${d.suspended ? "Réact." : "Susp."}</button>
+                <button class="btn btn-danger btn-sm btn-del-off" data-uid="${d.uid}" data-name="${escapeHtml(d.firstName + " " + d.lastName)}">Suppr.</button>
+              </div>
+            </td>
+          </tr>
+        `).join("");
+
+        dojTbody.querySelectorAll(".btn-save-doj").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const uid = btn.dataset.uid;
+            const title = dojTbody.querySelector(`.doj-title-inp[data-uid="${uid}"]`).value.trim() || "Procureur";
+            await updateDoc(doc(db, "officers", uid), { dojTitle: title });
+            showToast("Compte DOJ mis à jour !", "success");
+          });
+        });
+        dojTbody.querySelectorAll(".btn-susp-off").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const susp = btn.dataset.susp === "true";
+            await updateDoc(doc(db, "officers", btn.dataset.uid), { suspended: !susp });
+            showToast(susp ? "Compte DOJ réactivé." : "Compte DOJ suspendu.", "success");
+            await loadRoster();
+          });
+        });
+        dojTbody.querySelectorAll(".btn-del-off").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!confirm(`Supprimer le compte DOJ de ${btn.dataset.name} ?`)) return;
+            await deleteDoc(doc(db, "officers", btn.dataset.uid));
+            showToast("Compte DOJ supprimé.", "success");
+            await loadRoster();
+          });
+        });
+      }
+    }
+
+    const filtered = lspdAccounts.filter((off) =>
+      `${off.badgeNumber} ${off.firstName} ${off.lastName}`.toLowerCase().includes(searchVal)
     );
 
     filtered.sort((a, b) => {
@@ -490,7 +558,7 @@ export async function renderAdmin(container, ctx) {
     });
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--text-secondary);">Aucun officier trouvé.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-secondary);">Aucun officier trouvé.</td></tr>`;
       return;
     }
 
@@ -504,7 +572,7 @@ export async function renderAdmin(container, ctx) {
       const rankOpts = ctx.ranks.map((r) => `<option value="${r.id}" ${off.rankId === r.id ? "selected" : ""}>${r.label}</option>`).join("");
       const deptOpts = Object.values(DEPARTMENTS).map((d) => `<option value="${d.id}" ${(off.department || "LSPD") === d.id ? "selected" : ""}>${d.shortName}</option>`).join("");
 
-      const rolesCheckboxes = ctx.roles.map((r) => `
+      const rolesCheckboxes = ctx.roles.filter((r) => r.id !== "doj").map((r) => `
         <label style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; font-size:0.72rem; text-transform:none; cursor:pointer; color:${r.color};">
           <input type="checkbox" class="off-role-cb" data-uid="${off.uid}" value="${r.id}" ${offRoles.includes(r.id) ? "checked" : ""} style="width:13px; height:13px;" />
           ${escapeHtml(r.label.split(" ")[0])}
@@ -515,8 +583,6 @@ export async function renderAdmin(container, ctx) {
         <tr style="${off.suspended ? "opacity:0.6;" : ""}">
           <td><span class="badge-pill">#${escapeHtml(off.badgeNumber)}</span></td>
           <td><strong>${escapeHtml(off.firstName)} ${escapeHtml(off.lastName)}</strong> ${off.suspended ? '<span class="badge-pill red">SUSPENDU</span>' : ""}</td>
-          <td><input type="text" class="callsign-input" data-uid="${off.uid}" value="${escapeHtml(off.callsign || "")}" style="max-width:95px; padding:5px 7px;" /></td>
-          <td><select class="dept-select" data-uid="${off.uid}" style="max-width:85px; padding:5px 7px;">${deptOpts}</select></td>
           <td><select class="rank-select" data-uid="${off.uid}" style="max-width:170px; padding:5px 7px;">${rankOpts}</select></td>
           <td style="min-width:220px;">
             <div>${rolesCheckboxes}</div>
@@ -555,8 +621,7 @@ export async function renderAdmin(container, ctx) {
         tbody.querySelectorAll(`.off-cert-cb[data-uid="${uid}"]:checked`).forEach((cb) => selectedCerts.push(cb.value));
 
         await updateDoc(doc(db, "officers", uid), {
-          callsign: tbody.querySelector(`.callsign-input[data-uid="${uid}"]`).value.trim().toUpperCase(),
-          department: tbody.querySelector(`.dept-select[data-uid="${uid}"]`).value,
+          department: "LSPD",
           rankId: tbody.querySelector(`.rank-select[data-uid="${uid}"]`).value,
           roles: selectedRoles,
           certifications: selectedCerts,

@@ -7,13 +7,6 @@ export const DEPARTMENTS = {
     shortName: "LSPD",
     motto: "To Protect and to Serve",
     themeFile: "css/theme-lspd.css"
-  },
-  LSSD: {
-    id: "LSSD",
-    name: "Los Santos Sheriff's Department",
-    shortName: "LSSD",
-    motto: "A Tradition of Service",
-    themeFile: "css/theme-sheriff.css"
   }
 };
 
@@ -63,7 +56,6 @@ export const DEFAULT_ROLES = [
   { id: "traffic",   label: "Traffic / Moto",      color: "#38bdf8", bonusTabs: ["registry"], bonusActions: [] },
   { id: "k9",        label: "Unité K9",            color: "#a855f7", bonusTabs: [], bonusActions: [] },
   { id: "doa",       label: "DOA / Stupéfiants",   color: "#22c55e", bonusTabs: ["map", "seizures", "evidence", "gangs"], bonusActions: ["warrants"] },
-  { id: "doj",       label: "DOJ / Procureur",     color: "#eab308", bonusTabs: ["justice", "evidence", "citizens", "reports"], bonusActions: [] },
   { id: "ia",        label: "Internal Affairs",    color: "#ec4899", bonusTabs: ["reports", "citizens"], bonusActions: ["deleteRecords"] }
 ];
 

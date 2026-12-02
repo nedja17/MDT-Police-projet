@@ -19,7 +19,7 @@
         </div>
         <div class="brand-text">
           <h2 id="dept-title">LSPD MDT</h2>
-          <span>Terminal Ultimate v8.1</span>
+          <span>Terminal Ultimate v8.3</span>
         </div>
       </div>
 
@@ -81,7 +81,6 @@
         <div class="topbar-meta">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-open-gsearch" title="Recherche globale (Ctrl+K)">🔍 Recherche (Ctrl+K)</button>
           
-          <span id="officer-callsign-top">Indicatif : --</span>
           <span class="clock-pill" id="live-date">--/--/----</span>
           <span class="clock-pill" id="live-clock">--:--:--</span>
         </div>
@@ -145,7 +144,6 @@
       document.getElementById("officer-fullname").textContent = `${profile.firstName} ${profile.lastName}`;
       document.getElementById("officer-badge").textContent = `#${profile.badgeNumber}`;
       document.getElementById("officer-rank").textContent = `${rank.label} (${rank.badge})`;
-      document.getElementById("officer-callsign-top").textContent = `Indicatif : ${profile.callsign || "--"}`;
       statusSelect.value = profile.status || "10-10";
 
       // Badges de rôles spéciaux + certifications
