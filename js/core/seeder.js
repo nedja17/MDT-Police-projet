@@ -512,7 +512,9 @@ export async function populateRealisticDatabase(onStatus) {
     { ch: "swat-tactical", id: "m1", authorName: "Lucas Mercer", authorBadge: "301", authorRank: "PO-II", text: "Équipement SWAT vérifié à l'armurerie : M4A1 et MP5 prêts, Fourgon Riot opérationnel." },
     { ch: "sheriff-lssd", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Coordination LSPD / LSSD : n'hésitez pas à prévenir sur ce canal en cas de poursuite qui remonte sur Sandy Shores ou Paleto Bay." },
     { ch: "command-staff", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Rappel Command Staff : les dotations M4A1 sont désormais enregistrées pour tous les Lieutenants et +. Merci de vérifier vos numéros de série dans le registre." },
-    { ch: "direction-chief", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Le journal d'audit est actif. Toutes les clôtures de dossiers et saisies en scellés sont tracées automatiquement." }
+    { ch: "direction-chief", id: "m1", authorName: "Marcus Vance", authorBadge: "100", authorRank: "COP", text: "Le journal d'audit est actif. Toutes les clôtures de dossiers et saisies en scellés sont tracées automatiquement." },
+    { ch: "justice-doj", id: "m1", authorName: "Claire Moreau", authorBadge: "901", authorRank: "DOJ", text: "Bonjour à tous, Bureau du Procureur en ligne. Merci de lier systématiquement un Dossier de Preuves à vos demandes de mandats de perquisition pour validation rapide." },
+    { ch: "justice-doj", id: "m2", authorName: "Elena Reyes", authorBadge: "201", authorRank: "SGT", text: "Bien reçu Mme la Procureure, le dossier Pacific Standard vient d'être transmis pour le mandat sur l'entrepôt de La Mesa." }
   ];
 
   for (const m of channelMsgs) {
@@ -639,6 +641,16 @@ export async function populateRealisticDatabase(onStatus) {
   ];
   for (const j of sampleJustice) {
     ops.push({ ref: doc(db, "justice_warrants", j.id), data: { ...j, createdAt: serverTimestamp() } });
+  }
+
+
+  // 12. DEMANDES DE PPA CIVIL (v7.0)
+  const samplePpa = [
+    { id: "ppa_01", fullName: "Chloe Carter", phone: "555-3412", job: "Agent immobilier", reason: "Protection personnelle lors des visites tardives sur Vinewood Hills.", status: "En attente" },
+    { id: "ppa_02", fullName: "Owen Foster", phone: "555-7743", job: "Gérant commerce", reason: "Suite au cambriolage de mon domicile, je souhaite disposer d'une arme légale enregistrée.", status: "En attente" }
+  ];
+  for (const p of samplePpa) {
+    ops.push({ ref: doc(db, "ppa_requests", p.id), data: { ...p, createdAt: serverTimestamp() } });
   }
 
   log(`Envoi de ${ops.length} enregistrements vers Firebase...`);

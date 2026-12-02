@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOJ — Bureau du Procureur (Liaison LSPD)</title>
+  <link rel="stylesheet" href="css/theme-lspd.css" />
+  <link rel="stylesheet" href="css/main.css" />
+  <style>
+    :root {
+      --accent-primary: #b45309;
+      --accent-primary-hover: #92400e;
+      --accent-secondary: #f59e0b;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-emblem">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3v18M5 8h14M7 8l-2 7h4l-2-7zm10 0l-2 7h4l-2-7z"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h2>DOJ / JUSTICE</h2>
+          <span>Bureau du Procureur</span>
+        </div>
+      </div>
+
+      <div class="officer-card">
+        <div class="officer-top">
+          <span class="officer-name" id="doj-fullname">Chargement...</span>
+          <span class="badge-pill gold" id="doj-badge">#---</span>
+        </div>
+        <div class="officer-rank">Procureur / Magistrat (DOJ)</div>
+      </div>
+
+      <nav class="nav-menu">
+        <div class="nav-section-title">Espace Procureur</div>
+        <a href="#warrants" class="nav-item active" data-dojtab="warrants">Mandats & Décisions</a>
+        <a href="#liaison" class="nav-item" data-dojtab="liaison">Salon Liaison LSPD ↔ DOJ</a>
+        <div class="nav-section-title">Consultation (Lecture Seule)</div>
+        <a href="#evidence" class="nav-item" data-dojtab="evidence">Dossiers de Preuves</a>
+        <a href="#citizens" class="nav-item" data-dojtab="citizens">Citoyens & Casiers</a>
+        <a href="#reports" class="nav-item" data-dojtab="reports">Rapports d'Arrestation</a>
+      </nav>
+
+      <div class="sidebar-footer" style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-secondary btn-full btn-sm" id="btn-doj-pwd">Changer mon mot de passe</button>
+        <button type="button" class="btn btn-danger btn-full btn-sm" id="btn-doj-logout">Déconnexion</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-title" id="doj-topbar-title">Mandats & Décisions Judiciaires</div>
+        <div class="topbar-meta">
+          <span class="badge-pill gold">LIAISON TEMPS RÉEL LSPD</span>
+          <span class="clock-pill" id="live-date">--/--/----</span>
+          <span class="clock-pill" id="live-clock">--:--:--</span>
+        </div>
+      </header>
+
+      <main class="content-container" id="doj-view-container"></main>
+    </div>
+  </div>
+
+  <script type="module">
+    import { auth, db } from "./js/config/firebase.js";
+    import { logoutOfficer, changeOwnPassword } from "./js/core/auth.js";
+    import { escapeHtml, formatDate, showToast } from "./js/core/utils.js";
+    import { logAudit, printOfficialDocument } from "./js/core/audit.js";
+    import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      collection, doc, getDoc, getDocs, addDoc, updateDoc,
+      onSnapshot, query, orderBy, limit, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const updateClock = () => {
+      const now = new Date();
+      document.getElementById("live-date").textContent = now.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+      document.getElementById("live-clock").textContent = now.toLocaleTimeString("fr-FR");
+    };
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    let currentProfile = null;
+    let activeUnsub = null;
+
+    const cleanup = () => { if (activeUnsub) { activeUnsub(); activeUnsub = null; } };
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) { window.location.href = "index.html"; return; }
+      const snap = await getDoc(doc(db, "officers", user.uid));
+      if (!snap.exists()) { window.location.href = "index.html"; return; }
+      currentProfile = snap.data();
+
+      // Vérifier que c'est bien un DOJ ou un Admin
+      const isDoj = (currentProfile.roles || []).includes("doj") || currentProfile.isAdmin;
+      if (!isDoj) { window.location.href = "dashboard.html"; return; }
+
+      document.getElementById("doj-fullname").textContent = `${currentProfile.firstName} ${currentProfile.lastName}`;
+      document.getElementById("doj-badge").textContent = `#${currentProfile.badgeNumber}`;
+
+      renderTab("warrants");
+    });
+
+    document.getElementById("btn-doj-logout").addEventListener("click", () => logoutOfficer(currentProfile?.uid));
+    document.getElementById("btn-doj-pwd").addEventListener("click", async () => {
+      const np = prompt("Nouveau mot de passe (6 caractères minimum) :");
+      if (!np || np.length < 6) return;
+      try {
+        await changeOwnPassword(np);
+        showToast("Mot de passe mis à jour !", "success");
+      } catch (err) {
+        showToast("Erreur : reconnectez-vous récemment avant de changer le mot de passe.", "error");
+      }
+    });
+
+    document.querySelectorAll(".nav-item[data-dojtab]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        document.querySelectorAll(".nav-item[data-dojtab]").forEach((n) => n.classList.remove("active"));
+        el.classList.add("active");
+        renderTab(el.dataset.dojtab);
+      });
+    });
+
+    async function renderTab(tab) {
+      cleanup();
+      const container = document.getElementById("doj-view-container");
+      const titleEl = document.getElementById("doj-topbar-title");
+
+      if (tab === "warrants") {
+        titleEl.textContent = "Mandats & Décisions Judiciaires";
+        container.innerHTML = `
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Demandes de Mandats transmises par le LSPD</h3>
+                <div class="form-hint">Chaque signature ou refus est immédiatement visible sur le terminal LSPD et enregistré dans le journal d'audit.</div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Mandat & Cible</th><th>Dossier lié & Motifs</th><th>Statut</th><th>Décision Procureur</th></tr></thead>
+                <tbody id="doj-warrants-tbody"><tr><td colspan="5" style="text-align:center;">Chargement...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        activeUnsub = onSnapshot(query(collection(db, "justice_warrants"), orderBy("createdAt", "desc")), (snap) => {
+          const tbody = document.getElementById("doj-warrants-tbody");
+          if (!tbody) return;
+          if (snap.empty) { tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Aucune demande.</td></tr>`; return; }
+          const map = {};
+          tbody.innerHTML = snap.docs.map((d) => {
+            const w = d.data();
+            map[d.id] = w;
+            const cls = w.status === "Approuvé & Signé" ? "green" : w.status === "Refusé" ? "red" : "gold";
+            return `
+              <tr>
+                <td style="font-size:0.76rem; color:var(--text-muted);">${formatDate(w.createdAt)}</td>
+                <td>
+                  <span class="badge-pill">${escapeHtml(w.type)}</span>
+                  <div style="font-weight:700; margin-top:3px;">${escapeHtml(w.target)}</div>
+                  <div style="font-size:0.74rem; color:var(--text-muted);">Par ${escapeHtml(w.requestedBy)}</div>
+                </td>
+                <td style="font-size:0.8rem; max-width:300px;">
+                  ${w.linkedCase ? `<div style="color:var(--accent-secondary);">Dossier : ${escapeHtml(w.linkedCase)}</div>` : ""}
+                  <div style="color:var(--text-secondary);">${escapeHtml(w.reason)}</div>
+                </td>
+                <td>
+                  <span class="badge-pill ${cls}">${escapeHtml(w.status)}</span>
+                  ${w.signedBy ? `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:3px;">${escapeHtml(w.signedBy)}</div>` : ""}
+                </td>
+                <td>
+                  <div class="action-group">
+                    ${w.status === "En attente DOJ" ? `
+                      <button class="btn btn-success btn-sm btn-sign" data-id="${d.id}" data-st="Approuvé & Signé">Signer</button>
+                      <button class="btn btn-danger btn-sm btn-sign" data-id="${d.id}" data-st="Refusé">Refuser</button>
+                    ` : ""}
+                    ${w.status === "Approuvé & Signé" ? `<button class="btn btn-secondary btn-sm btn-pdf" data-id="${d.id}">PDF</button>` : ""}
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join("");
+
+          tbody.querySelectorAll(".btn-sign").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const signer = `${currentProfile.firstName} ${currentProfile.lastName} (DOJ #${currentProfile.badgeNumber})`;
+              await updateDoc(doc(db, "justice_warrants", btn.dataset.id), {
+                status: btn.dataset.st,
+                signedBy: signer,
+                signedAt: serverTimestamp()
+              });
+              logAudit(currentProfile, `DOJ : ${btn.dataset.st}`, map[btn.dataset.id]?.target || btn.dataset.id);
+              showToast(`Décision enregistrée : ${btn.dataset.st}`, "success");
+            });
+          });
+          tbody.querySelectorAll(".btn-pdf").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const w = map[btn.dataset.id];
+              printOfficialDocument(`${w.type.toUpperCase()} — ${w.target}`, `<div class="section"><h2>Ordonnance</h2><div class="box">Cible : ${escapeHtml(w.target)}
+Dossier : ${escapeHtml(w.linkedCase || "—")}
+Motifs : ${escapeHtml(w.reason)}
+Signé par : ${escapeHtml(w.signedBy)}</div></div>`, "DEPARTMENT OF JUSTICE — SAN ANDREAS");
+            });
+          });
+        });
+      }
+
+      else if (tab === "liaison") {
+        titleEl.textContent = "Salon de Liaison Temps Réel LSPD ↔ DOJ";
+        container.innerHTML = `
+          <div class="chat-box" style="height:calc(100vh - 130px);">
+            <div class="panel-header">
+              <div>
+                <h3># justice-procureur (Synchronisé avec le MDT LSPD)</h3>
+                <div class="form-hint">Tous les messages envoyés ici apparaissent instantanément côté LSPD.</div>
+              </div>
+              <span class="badge-pill green">EN LIGNE</span>
+            </div>
+            <div class="chat-messages" id="doj-chat-msgs"></div>
+            <form class="chat-input-bar" id="doj-chat-form">
+              <input type="text" id="doj-chat-input" placeholder="Message officiel du Bureau du Procureur..." autocomplete="off" required />
+              <button type="submit" class="btn btn-primary">Envoyer au LSPD</button>
+            </form>
+          </div>
+        `;
+        document.getElementById("doj-chat-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const inp = document.getElementById("doj-chat-input");
+          const text = inp.value.trim();
+          if (!text) return;
+          inp.value = "";
+          await addDoc(collection(db, "channels", "justice-doj", "messages"), {
+            text,
+            authorName: `${currentProfile.firstName} ${currentProfile.lastName}`,
+            authorBadge: currentProfile.badgeNumber,
+            authorRank: "DOJ",
+            authorUid: currentProfile.uid,
+            createdAt: serverTimestamp()
+          });
+        });
+        activeUnsub = onSnapshot(query(collection(db, "channels", "justice-doj", "messages"), orderBy("createdAt", "asc"), limit(100)), (snap) => {
+          const box = document.getElementById("doj-chat-msgs");
+          if (!box) return;
+          box.innerHTML = snap.docs.map((d) => {
+            const m = d.data();
+            return `
+              <div class="chat-msg">
+                <div class="chat-msg-head">
+                  <div><span class="badge-pill ${m.authorRank === "DOJ" ? "gold" : ""}" style="margin-right:6px;">${escapeHtml(m.authorRank)}</span><strong>${escapeHtml(m.authorName)}</strong></div>
+                  <span style="color:var(--text-muted);">${formatDate(m.createdAt)}</span>
+                </div>
+                <div class="chat-msg-body">${escapeHtml(m.text)}</div>
+              </div>
+            `;
+          }).join("") || `<div style="text-align:center; color:var(--text-muted); margin:auto;">Aucun message.</div>`;
+          box.scrollTop = box.scrollHeight;
+        });
+      }
+
+      else if (tab === "evidence") {
+        titleEl.textContent = "Dossiers de Preuves (Lecture Seule DOJ)";
+        const snap = await getDocs(query(collection(db, "evidence_cases"), orderBy("createdAt", "desc")));
+        container.innerHTML = snap.docs.map((d) => {
+          const c = d.data();
+          return `
+            <div class="panel">
+              <div class="panel-header">
+                <h3>${escapeHtml(c.title)} <span class="badge-pill">${escapeHtml(c.type)}</span></h3>
+                <span class="badge-pill ${c.status === "closed" ? "gray" : "gold"}">${c.status === "closed" ? "CLÔTURÉ" : "EN COURS"}</span>
+              </div>
+              <div class="panel-body">
+                <div style="font-size:0.84rem; margin-bottom:8px;"><strong>Lieu :</strong> ${escapeHtml(c.location)} • <strong>Suspects :</strong> ${c.suspectCount || 0} • <strong>Otages :</strong> ${c.hasHostages ? c.hostageCount : "Aucun"}</div>
+                <div style="background:var(--bg-input); padding:10px; border-radius:6px; font-size:0.85rem; white-space:pre-wrap;">${escapeHtml(c.summary)}</div>
+              </div>
+            </div>
+          `;
+        }).join("") || `<div class="panel"><div class="panel-body">Aucun dossier.</div></div>`;
+      }
+
+      else if (tab === "citizens") {
+        titleEl.textContent = "Base Citoyens (Lecture Seule DOJ)";
+        const snap = await getDocs(query(collection(db, "citizens"), orderBy("lastName")));
+        container.innerHTML = `
+          <div class="panel">
+            <div class="panel-header"><h3>Citoyens recensés (${snap.size})</h3><input type="text" id="doj-cit-search" placeholder="Chercher un nom..." style="max-width:240px; padding:6px 10px;" /></div>
+            <div class="table-wrap"><table><thead><tr><th>Nom</th><th>Naissance</th><th>Métier</th><th>PPA</th><th>Statut</th></tr></thead><tbody id="doj-cit-tbody"></tbody></table></div>
+          </div>
+        `;
+        const all = snap.docs.map((d) => d.data());
+        const draw = () => {
+          const q = (document.getElementById("doj-cit-search")?.value || "").toLowerCase();
+          document.getElementById("doj-cit-tbody").innerHTML = all
+            .filter((c) => `${c.firstName} ${c.lastName}`.toLowerCase().includes(q))
+            .slice(0, 100)
+            .map((c) => `<tr><td><strong>${escapeHtml(c.firstName)} ${escapeHtml(c.lastName)}</strong></td><td>${escapeHtml(c.dob || "—")}</td><td>${escapeHtml(c.job || "—")}</td><td>${escapeHtml(c.weaponLicense || "Aucun")}</td><td>${c.wanted ? '<span class="badge-pill red">RECHERCHÉ</span>' : '<span class="badge-pill green">RAS</span>'}</td></tr>`)
+            .join("");
+        };
+        document.getElementById("doj-cit-search").addEventListener("input", draw);
+        draw();
+      }
+
+      else if (tab === "reports") {
+        titleEl.textContent = "Rapports d'Arrestation (Lecture Seule DOJ)";
+        const snap = await getDocs(query(collection(db, "reports"), orderBy("createdAt", "desc")));
+        container.innerHTML = `
+          <div class="panel">
+            <div class="panel-header"><h3>Archives des Rapports (${snap.size})</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Titre</th><th>Suspect</th><th>Charges</th><th>Peine / Amende</th><th>Officier</th></tr></thead>
+                <tbody>
+                  ${snap.docs.map((d) => {
+                    const r = d.data();
+                    return `<tr><td style="font-size:0.76rem;">${formatDate(r.createdAt)}</td><td><strong>${escapeHtml(r.title)}</strong></td><td>${escapeHtml(r.suspectName || "—")}</td><td style="font-size:0.78rem;">${(r.charges || []).join(", ")}</td><td><span class="badge-pill gold">$${r.totalFine || 0}</span> <span class="badge-pill red">${r.totalJail || 0}m</span></td><td style="font-size:0.8rem;">${escapeHtml(r.authorName || "")}</td></tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>

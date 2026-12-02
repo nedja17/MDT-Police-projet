@@ -11,7 +11,8 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
-  onAuthStateChanged
+  onAuthStateChanged,
+  updatePassword
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc,
@@ -222,4 +223,9 @@ export function requireAuthLive(onUpdate) {
       emit();
     });
   });
+}
+
+export async function changeOwnPassword(newPassword) {
+  if (!auth.currentUser) throw new Error("Non connecté");
+  await updatePassword(auth.currentUser, newPassword);
 }

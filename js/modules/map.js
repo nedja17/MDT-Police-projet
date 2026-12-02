@@ -1,7 +1,7 @@
-// Module Carte Tactique Interactive de Los Santos & Blaine County (DOA, Gangs, Caméras, Zones à risque)
+// Module Carte de la Ville — Vraie Carte GTA V Interactive avec Zoom & Déplacement
 import { db } from "../config/firebase.js";
 import { hasActionPermission } from "../config/ranks.js";
-import { escapeHtml, formatDate, showToast } from "../core/utils.js";
+import { escapeHtml, showToast } from "../core/utils.js";
 import { logAudit } from "../core/audit.js";
 import {
   collection, addDoc, deleteDoc, doc,
@@ -9,6 +9,10 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 let unsubMarkers = null;
+
+// Vraie image haute résolution de la carte de GTA V (Atlas / Satellite)
+const GTAV_MAP_URL = "https://www.bragitoff.com/wp-content/uploads/2015/11/GTAV-HD-MAP-satellite.jpg";
+const GTAV_MAP_FALLBACK = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/GTA_V_Map.jpg/1024px-GTA_V_Map.jpg";
 
 const MARKER_CATS = {
   doa:    { label: "DOA / Stupéfiants", color: "#10b981", icon: "💊" },
@@ -25,20 +29,28 @@ export function renderMap(container, ctx) {
   let pendingCoords = null;
   let markersCache = [];
 
+  // État Zoom & Pan
+  let scale = 1;
+  let panX = 0;
+  let panY = 0;
+  let isDragging = false;
+  let dragMoved = false;
+  let startX = 0;
+  let startY = 0;
+
   container.innerHTML = `
     <div class="two-col">
       <!-- COLONNE GAUCHE : Contrôles & Ajout de marqueur -->
       <div class="panel">
-        <div class="panel-header"><h3>Poser un Marqueur Tactique</h3></div>
+        <div class="panel-header"><h3>Poser un Marqueur</h3></div>
         <div class="panel-body">
           <div class="alert-box info" style="display:block; font-size:0.8rem;">
-            <strong>1.</strong> Cliquez n'importe où sur la carte de San Andreas à droite pour placer le viseur.<br/>
-            <strong>2.</strong> Choisissez la catégorie (DOA, Gang, Caméra...) et enregistrez.
+            <strong>Molette / + / -</strong> pour zoomer • <strong>Cliquer-glisser</strong> pour déplacer • <strong>Clic simple</strong> pour poser un point.
           </div>
           <form id="map-marker-form">
             <div class="form-row">
               <div class="form-group">
-                <label>Position X / Y</label>
+                <label>Position sur la carte</label>
                 <input type="text" id="mk-coords" placeholder="Cliquez sur la carte →" readonly required />
               </div>
               <div class="form-group">
@@ -59,92 +71,112 @@ export function renderMap(container, ctx) {
             <button type="submit" class="btn btn-primary btn-full">Enregistrer le marqueur</button>
           </form>
 
-          <hr style="border:none; border-top:1px solid var(--border-subtle); margin:18px 0;" />
+          <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;" />
 
           <label>Filtrer les marqueurs</label>
-          <select id="map-filter-cat" style="margin-bottom:12px;">
+          <select id="map-filter-cat" style="margin-bottom:10px;">
             <option value="all">Toutes les catégories</option>
             ${Object.entries(MARKER_CATS).map(([k, v]) => `<option value="${k}">${v.icon} ${v.label}</option>`).join("")}
           </select>
 
-          <div id="map-markers-list" style="max-height:260px; overflow-y:auto;"></div>
+          <div id="map-markers-list" style="max-height:250px; overflow-y:auto;"></div>
         </div>
       </div>
 
-      <!-- COLONNE DROITE : Carte Interactive GTA V -->
+      <!-- COLONNE DROITE : Vraie Carte GTA V Zoomable -->
       <div class="panel">
         <div class="panel-header">
-          <h3>Carte Tactique — San Andreas (Los Santos & Blaine County)</h3>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            ${Object.values(MARKER_CATS).map((c) => `<span class="role-chip" style="color:${c.color}; border-color:${c.color}55;">${c.icon} ${c.label}</span>`).join("")}
+          <h3>Carte de la Ville — Los Santos & Blaine County</h3>
+          <div class="action-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-zoom-in">Zoom +</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-zoom-out">Zoom -</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-zoom-reset">Réinitialiser (100%)</button>
+            <span class="badge-pill" id="map-zoom-label">100%</span>
           </div>
         </div>
-        <div class="panel-body" style="padding:12px;">
-          <div class="gtav-map-stage" id="gtav-map-stage">
-            <!-- Carte Tactique Vectorielle fidèle à l'île de San Andreas (GTA V) -->
-            <svg viewBox="0 0 800 960" class="gtav-map-svg" aria-label="Carte GTA V San Andreas">
-              <defs>
-                <pattern id="tacGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(56,189,248,0.08)" stroke-width="1"/>
-                </pattern>
-              </defs>
-              <!-- Océan -->
-              <rect width="800" height="960" fill="#071526"/>
-              <rect width="800" height="960" fill="url(#tacGrid)"/>
-
-              <!-- Île de San Andreas (forme reconnaissable) -->
-              <path d="M 380,45 L 485,68 L 545,140 L 605,220 L 645,350 L 660,480 L 620,610 L 585,730 L 520,835 L 430,895 L 330,885 L 250,835 L 185,755 L 155,640 L 135,510 L 160,380 L 210,270 L 275,165 L 325,85 Z"
-                    fill="#142234" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2.5"/>
-
-              <!-- Alamo Sea -->
-              <path d="M 340,295 Q 430,275 495,315 Q 510,365 440,385 Q 350,380 330,335 Z"
-                    fill="#0a2540" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="1.5"/>
-
-              <!-- Mont Chiliad -->
-              <polygon points="365,120 435,200 295,200" fill="#1e2f47" stroke="rgba(148,163,184,0.3)" stroke-width="1"/>
-
-              <!-- Autoroutes principales (Route 68, Senora Fwy, Great Ocean Hwy) -->
-              <path d="M 390,70 Q 560,240 570,480 Q 565,680 450,810" fill="none" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="3"/>
-              <path d="M 370,70 Q 210,260 190,520 Q 200,720 340,830" fill="none" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="3"/>
-              <path d="M 195,430 Q 380,415 570,445" fill="none" stroke="#94a3b8" stroke-opacity="0.4" stroke-width="2"/>
-              <path d="M 210,640 Q 400,620 575,650" fill="none" stroke="#94a3b8" stroke-opacity="0.4" stroke-width="2"/>
-
-              <!-- Labels des secteurs majeurs GTA V -->
-              <g fill="#94a3b8" font-family="monospace" font-size="13" font-weight="bold" text-anchor="middle">
-                <text x="395" y="88" fill="#38bdf8">PALETO BAY</text>
-                <text x="365" y="185" font-size="11">MOUNT CHILIAD</text>
-                <text x="530" y="235">GRAPESEED</text>
-                <text x="425" y="340" fill="#38bdf8" font-size="11">ALAMO SEA</text>
-                <text x="485" y="405" fill="#fcd34d">SANDY SHORES</text>
-                <text x="230" y="375">FORT ZANCUDO</text>
-                <text x="360" y="510">VINEWOOD HILLS</text>
-                <text x="260" y="610">ROCKFORD HILLS</text>
-                <text x="205" y="675">DEL PERRO</text>
-                <text x="405" y="670" fill="#38bdf8">MISSION ROW (LSPD)</text>
-                <text x="520" y="665">LA MESA</text>
-                <text x="395" y="750" fill="#f87171">DAVIS / GROVE ST</text>
-                <text x="495" y="760">RANCHO</text>
-                <text x="285" y="820">LSIA (AÉROPORT)</text>
-                <text x="455" y="855">DOCKS / PORT</text>
-              </g>
-            </svg>
-
-            <!-- Couche des marqueurs interactifs -->
-            <div id="gtav-markers-layer" class="gtav-markers-layer"></div>
-            <div id="gtav-pending-pin" class="gtav-pending-pin hidden"></div>
+        <div class="panel-body" style="padding:10px;">
+          <div class="gtav-map-viewport" id="gtav-map-viewport" style="position:relative; width:100%; height:72vh; min-height:520px; overflow:hidden; background:#071526; border-radius:10px; border:1px solid var(--border-strong); cursor:grab; user-select:none;">
+            <div id="gtav-map-canvas" style="position:relative; width:100%; transform-origin: 0 0; will-change: transform;">
+              <img id="gtav-map-img" src="${GTAV_MAP_URL}" onerror="this.onerror=null; this.src='${GTAV_MAP_FALLBACK}';" alt="Carte de la Ville GTA V" draggable="false" style="display:block; width:100%; height:auto; pointer-events:none;" />
+              <div id="gtav-markers-layer" class="gtav-markers-layer"></div>
+              <div id="gtav-pending-pin" class="gtav-pending-pin hidden"></div>
+            </div>
           </div>
         </div>
       </div>
     </div>
   `;
 
-  const stage = document.getElementById("gtav-map-stage");
+  const viewport = document.getElementById("gtav-map-viewport");
+  const canvas = document.getElementById("gtav-map-canvas");
   const layer = document.getElementById("gtav-markers-layer");
   const pendingPin = document.getElementById("gtav-pending-pin");
+  const zoomLabel = document.getElementById("map-zoom-label");
 
-  stage.addEventListener("click", (e) => {
+  const applyTransform = () => {
+    canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    // Garder les pins à une taille lisible quand on zoome
+    canvas.querySelectorAll(".gtav-marker-pin, .gtav-pending-pin").forEach((pin) => {
+      pin.style.transform = `translate(-50%, -50%) scale(${1 / Math.sqrt(scale)})`;
+    });
+  };
+
+  const setZoom = (nextScale, centerX = null, centerY = null) => {
+    const clamped = Math.min(5, Math.max(0.8, nextScale));
+    if (centerX !== null && centerY !== null) {
+      const ratio = clamped / scale;
+      panX = centerX - (centerX - panX) * ratio;
+      panY = centerY - (centerY - panY) * ratio;
+    }
+    scale = clamped;
+    applyTransform();
+  };
+
+  document.getElementById("btn-zoom-in").addEventListener("click", () => setZoom(scale * 1.35, viewport.clientWidth / 2, viewport.clientHeight / 2));
+  document.getElementById("btn-zoom-out").addEventListener("click", () => setZoom(scale / 1.35, viewport.clientWidth / 2, viewport.clientHeight / 2));
+  document.getElementById("btn-zoom-reset").addEventListener("click", () => { scale = 1; panX = 0; panY = 0; applyTransform(); });
+
+  // Zoom à la molette de la souris
+  viewport.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = viewport.getBoundingClientRect();
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    setZoom(scale * factor, cx, cy);
+  }, { passive: false });
+
+  // Déplacement (Pan) en cliquant-glissant
+  viewport.addEventListener("mousedown", (e) => {
     if (e.target.closest(".gtav-marker-pin")) return;
-    const rect = stage.getBoundingClientRect();
+    isDragging = true;
+    dragMoved = false;
+    startX = e.clientX - panX;
+    startY = e.clientY - panY;
+    viewport.style.cursor = "grabbing";
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!isDragging) return;
+    const nx = e.clientX - startX;
+    const ny = e.clientY - startY;
+    if (Math.abs(nx - panX) > 4 || Math.abs(ny - panY) > 4) dragMoved = true;
+    panX = nx;
+    panY = ny;
+    applyTransform();
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!isDragging) return;
+    isDragging = false;
+    viewport.style.cursor = "grab";
+  });
+
+  // Clic simple (sans glisser) -> placer le marqueur
+  canvas.addEventListener("click", (e) => {
+    if (dragMoved || e.target.closest(".gtav-marker-pin")) return;
+    const rect = canvas.getBoundingClientRect();
     const xPct = Number((((e.clientX - rect.left) / rect.width) * 100).toFixed(2));
     const yPct = Number((((e.clientY - rect.top) / rect.height) * 100).toFixed(2));
     pendingCoords = { x: xPct, y: yPct };
@@ -152,6 +184,7 @@ export function renderMap(container, ctx) {
     pendingPin.style.left = `${xPct}%`;
     pendingPin.style.top = `${yPct}%`;
     pendingPin.classList.remove("hidden");
+    applyTransform();
   });
 
   document.getElementById("map-marker-form").addEventListener("submit", async (e) => {
@@ -188,7 +221,7 @@ export function renderMap(container, ctx) {
     layer.innerHTML = visible.map((m) => {
       const cat = MARKER_CATS[m.category] || MARKER_CATS.ops;
       return `
-        <div class="gtav-marker-pin" style="left:${m.x}%; top:${m.y}%; border-color:${cat.color};" title="${escapeHtml(m.title)} — ${escapeHtml(m.description || "")}">
+        <div class="gtav-marker-pin" style="left:${m.x}%; top:${m.y}%; border-color:${cat.color};" title="${escapeHtml(m.title)}">
           <span>${cat.icon}</span>
           <div class="gtav-marker-tooltip">
             <strong style="color:${cat.color};">${escapeHtml(m.title)}</strong>
@@ -198,6 +231,8 @@ export function renderMap(container, ctx) {
         </div>
       `;
     }).join("");
+
+    applyTransform();
 
     if (!visible.length) {
       listEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); font-size:0.8rem; padding:12px;">Aucun marqueur dans cette catégorie.</div>`;
@@ -219,7 +254,7 @@ export function renderMap(container, ctx) {
 
     listEl.querySelectorAll(".btn-del-mk").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        if (!confirm("Supprimer ce marqueur de la carte ?")) return;
+        if (!confirm("Supprimer ce marqueur ?")) return;
         await deleteDoc(doc(db, "map_markers", btn.dataset.id));
         showToast("Marqueur retiré.", "info");
       });

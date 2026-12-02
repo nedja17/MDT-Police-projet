@@ -28,7 +28,7 @@ function buildThreadId(uidA, uidB) {
 export async function renderIntranet(container, ctx) {
   cleanupIntranet();
 
-  // Charger la liste des officiers pour démarrer une nouvelle conv 1-à-1
+  // Charger la liste des officiers pour démarrer une nouvelle discussion privée
   const offSnap = await getDocs(query(collection(db, "officers"), orderBy("badgeNumber")));
   const officers = [];
   offSnap.forEach((d) => {
@@ -44,7 +44,7 @@ export async function renderIntranet(container, ctx) {
       <!-- COLONNE GAUCHE : Conversations privées -->
       <div class="channels-sidebar">
         <div class="panel-header">
-          <h3>Intranet Privé (1-à-1)</h3>
+          <h3>Messagerie Privée</h3>
           <span class="badge-pill green">CHIFFRÉ</span>
         </div>
 
@@ -81,7 +81,7 @@ export async function renderIntranet(container, ctx) {
 
         <div class="chat-messages" id="dm-messages">
           <div style="text-align:center; color:var(--text-secondary); margin:auto; max-width:380px;">
-            Choisissez un officier à gauche pour ouvrir un canal privé 1-à-1. Seuls vous et votre interlocuteur pouvez lire ces messages.
+            Choisissez un officier à gauche pour ouvrir un canal privé. Seuls vous et votre interlocuteur pouvez lire ces messages.
           </div>
         </div>
 
@@ -220,7 +220,7 @@ function openThread(threadId, otherInfo, ctx) {
   });
 
   document.getElementById("dm-chat-title").textContent = `${otherInfo.name} (#${otherInfo.badge})`;
-  document.getElementById("dm-chat-sub").textContent = `Canal privé 1-à-1 entre vous (#${ctx.officer.badgeNumber}) et #${otherInfo.badge}`;
+  document.getElementById("dm-chat-sub").textContent = `Canal privé entre vous (#${ctx.officer.badgeNumber}) et #${otherInfo.badge}`;
   document.getElementById("dm-lock-badge").classList.remove("hidden");
   document.getElementById("dm-send-form").classList.remove("hidden");
 

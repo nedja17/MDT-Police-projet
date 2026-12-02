@@ -70,9 +70,9 @@ export const DEFAULT_ROLES = [
 export const MDT_TABS = [
   { id: "dashboard", label: "Tableau de bord" },
   { id: "dispatch",  label: "Planning Dispatch" },
-  { id: "map",       label: "Carte Tactique GTA V" },
+  { id: "map",       label: "Carte de la Ville" },
   { id: "comms",     label: "Salons Internes" },
-  { id: "intranet",  label: "Intranet Privé (1-à-1)" },
+  { id: "intranet",  label: "Messagerie Privée" },
   { id: "evidence",  label: "Dossiers Preuves" },
   { id: "complaints",label: "Plaintes & Mains Courantes" },
   { id: "seizures",  label: "Scellés & Saisies" },
@@ -81,6 +81,8 @@ export const MDT_TABS = [
   { id: "registry",  label: "Armes & Véhicules" },
   { id: "reports",   label: "Rapports & Code Pénal" },
   { id: "justice",   label: "Justice / Procureur (DOJ)" },
+  { id: "ppa",       label: "Demandes PPA Civil" },
+  { id: "stats",     label: "Statistiques Direction" },
   { id: "recruitment",label: "Recrutement & Académie" },
   { id: "discipline",label: "Blâmes & RH" },
   { id: "absences",  label: "Absences / LOA" },
@@ -96,43 +98,43 @@ export const MDT_ACTIONS = [
 
 export const DEFAULT_PERMISSIONS = {
   rookie: {
-    tabs:    { dashboard: true, dispatch: false, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: false, reports: false, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: false, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: false, reports: false, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: false, deleteRecords: false, editManual: false, manageChannels: false }
   },
   officer_1: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: false, deleteRecords: false, editManual: false, manageChannels: false }
   },
   officer_2: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: false, editManual: false, manageChannels: false }
   },
   officer_3: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: false, editManual: false, manageChannels: false }
   },
   slo: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: false, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: false, editManual: false, manageChannels: false }
   },
   sergeant: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: false }
   },
   lieutenant: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   },
   captain: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   },
   deputy_chief: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   },
   chief: {
-    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, recruitment: true, discipline: true, absences: true, manual: true },
+    tabs:    { dashboard: true, dispatch: true, comms: true, intranet: true, evidence: true, complaints: true, seizures: true, gangs: true, citizens: true, registry: true, reports: true, map: true, justice: true, ppa: true, stats: true, recruitment: true, discipline: true, absences: true, manual: true },
     actions: { warrants: true, deleteRecords: true, editManual: true, manageChannels: true }
   }
 };
@@ -173,7 +175,6 @@ export const DEFAULT_CHANNELS = [
   { id: "justice-doj",     name: "justice-procureur",  desc: "Liaison LSPD / Procureur DOJ (DOJ ou LT+)", minLevel: 7, requiredRole: "doj" },
   { id: "sergeant-plus",   name: "sergeant-et-plus",   desc: "Coordination superviseurs (Sergeant+)",     minLevel: 6,  requiredRole: "" },
   { id: "command-staff",   name: "command-staff",      desc: "Haut Commandement (Lieutenant+)",           minLevel: 7,  requiredRole: "" },
-  { id: "sheriff-lssd",    name: "sheriff-lssd",       desc: "Coordination Sheriff's Department (LSSD)",  minLevel: 1,  requiredRole: "" },
   { id: "direction-chief", name: "direction-chief",    desc: "Direction LSPD/LSSD (Deputy Chief & Chief)",minLevel: 9,  requiredRole: "" }
 ];
 

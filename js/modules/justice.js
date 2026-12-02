@@ -62,7 +62,11 @@ export async function renderJustice(container, ctx) {
             <h3>Registre Justice / DOJ — Mandats & Décisions</h3>
             <div class="form-hint">${isDOJ ? "Vous disposez de l'accréditation Procureur / DOJ (validation autorisée)." : "Seuls les membres du DOJ / Procureurs et la Direction peuvent signer les mandats."}</div>
           </div>
-          <span class="badge-pill ${isDOJ ? "gold" : "gray"}">${isDOJ ? "ACCRÉDITATION DOJ" : "DEMANDEUR LSPD"}</span>
+          <div class="action-group">
+            <a href="#comms" class="btn btn-secondary btn-sm">Salon #justice-procureur</a>
+            <a href="#intranet" class="btn btn-secondary btn-sm">Messagerie Privée</a>
+            <span class="badge-pill ${isDOJ ? "gold" : "gray"}">${isDOJ ? "ACCRÉDITATION DOJ" : "DEMANDEUR LSPD"}</span>
+          </div>
         </div>
         <div class="table-wrap">
           <table>

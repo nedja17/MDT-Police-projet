@@ -5,6 +5,8 @@ import { renderDispatch, cleanupDispatch } from "../modules/dispatch.js";
 import { renderMap, cleanupMap } from "../modules/map.js";
 import { renderJustice, cleanupJustice } from "../modules/justice.js";
 import { renderRecruitment, cleanupRecruitment } from "../modules/recruitment.js";
+import { renderPpa, cleanupPpa } from "../modules/ppa.js";
+import { renderStats } from "../modules/stats.js";
 import { renderComms, cleanupComms } from "../modules/comms.js";
 import { renderIntranet, cleanupIntranet } from "../modules/intranet.js";
 import { renderEvidence, cleanupEvidence } from "../modules/evidence.js";
@@ -22,9 +24,9 @@ import { renderAdmin } from "../modules/admin.js";
 const ROUTE_TITLES = {
   dashboard:  "Tableau de bord — Vue Opérationnelle",
   dispatch:   "Planning Dispatch Hebdomadaire",
-  map:        "Carte Tactique Interactive — San Andreas (DOA / Gangs / POI)",
+  map:        "Carte de la Ville — Los Santos & Blaine County",
   comms:      "Salons Internes (Par Accréditation)",
-  intranet:   "Intranet — Messagerie Privée 1-à-1",
+  intranet:   "Messagerie Privée",
   evidence:   "Dossiers de Preuves & Enquêtes",
   complaints: "Plaintes & Mains Courantes",
   seizures:   "Salle des Scellés & Saisies (Evidence Locker)",
@@ -33,10 +35,12 @@ const ROUTE_TITLES = {
   registry:   "Registre Armes & Véhicules",
   reports:    "Rapports d'Intervention & Code Pénal",
   justice:    "Espace Justice / Procureur (DOJ) — Mandats",
-  recruitment:"Recrutement & Académie LSPD / LSSD",
+  ppa:        "Demandes de Permis Port d'Arme (PPA Civil)",
+  stats:      "Statistiques & Indicateurs du Département",
+  recruitment:"Recrutement & Académie LSPD",
   discipline: "Dossier RH — Blâmes, Avertissements & Médailles",
   absences:   "Demandes d'Absences & Congés (LOA)",
-  manual:     "Manuel & Procédures LSPD / LSSD",
+  manual:     "Manuel & Procédures LSPD",
   admin:      "Direction & Super-Admin MDT"
 };
 
@@ -66,6 +70,7 @@ function cleanupAll() {
   cleanupMap();
   cleanupJustice();
   cleanupRecruitment();
+  cleanupPpa();
   cleanupComms();
   cleanupIntranet();
   cleanupEvidence();
@@ -115,6 +120,8 @@ function navigate(force = false) {
     case "dispatch":   renderDispatch(container, ctx);   break;
     case "map":        renderMap(container, ctx);        break;
     case "justice":    renderJustice(container, ctx);    break;
+    case "ppa":        renderPpa(container, ctx);        break;
+    case "stats":      renderStats(container, ctx);      break;
     case "recruitment":renderRecruitment(container, ctx);break;
     case "comms":      renderComms(container, ctx);      break;
     case "intranet":   renderIntranet(container, ctx);   break;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LSPD / LSSD MDT — Terminal Opérationnel</title>
+  <title>LSPD MDT — Terminal Opérationnel</title>
   <link rel="stylesheet" id="theme-stylesheet" href="css/theme-lspd.css" />
   <link rel="stylesheet" href="css/main.css" />
 </head>
@@ -19,7 +19,7 @@
         </div>
         <div class="brand-text">
           <h2 id="dept-title">LSPD MDT</h2>
-          <span>Terminal Ultimate v6.0</span>
+          <span>Terminal Ultimate v8.0</span>
         </div>
       </div>
 
@@ -38,10 +38,10 @@
         <div class="nav-section-title">Opérations</div>
         <a href="#dashboard" class="nav-item" data-route="dashboard">Tableau de bord</a>
         <a href="#dispatch" class="nav-item" data-route="dispatch">Planning Dispatch</a>
-        <a href="#map" class="nav-item" data-route="map">Carte Tactique GTA V</a>
+        <a href="#map" class="nav-item" data-route="map">Carte de la Ville</a>
         <a href="#comms" class="nav-item" data-route="comms">Salons Internes</a>
         <a href="#intranet" class="nav-item" data-route="intranet">
-          Intranet Privé (1-à-1)
+          Messagerie Privée
           <span id="dm-unread-dot" class="badge-pill red hidden" style="margin-left:auto; padding:1px 6px; font-size:0.65rem;">NEW</span>
         </a>
 
@@ -56,16 +56,19 @@
 
         <div class="nav-section-title">Département</div>
         <a href="#justice" class="nav-item" data-route="justice">Justice / Procureur (DOJ)</a>
+        <a href="#ppa" class="nav-item" data-route="ppa">Demandes PPA Civil</a>
+        <a href="#stats" class="nav-item" data-route="stats">Statistiques Direction</a>
         <a href="#recruitment" class="nav-item" data-route="recruitment">Recrutement & Académie</a>
         <a href="#discipline" class="nav-item" data-route="discipline">Blâmes & Avertissements</a>
         <a href="#absences" class="nav-item" data-route="absences">Absences / Congés (LOA)</a>
-        <a href="#manual" class="nav-item" data-route="manual">Manuel LSPD / LSSD</a>
+        <a href="#manual" class="nav-item" data-route="manual">Manuel LSPD</a>
         <a href="#admin" class="nav-item admin-link hidden" id="nav-admin" data-route="admin">
           Direction & Super-Admin
         </a>
       </nav>
 
       <div class="sidebar-footer">
+        <button type="button" class="btn btn-secondary btn-full btn-sm" id="btn-change-pwd" style="margin-bottom:8px;">Changer mon mot de passe</button>
         <button type="button" class="btn btn-danger btn-full btn-sm" id="btn-logout">
           Fin de service / Déconnexion
         </button>
@@ -77,7 +80,7 @@
         <div class="topbar-title" id="topbar-title">Tableau de bord</div>
         <div class="topbar-meta">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-open-gsearch" title="Recherche globale (Ctrl+K)">🔍 Recherche (Ctrl+K)</button>
-          <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-switch-dept" title="Basculer entre LSPD et Sheriff (LSSD)">Basculer LSPD / LSSD</button>
+          
           <span id="officer-callsign-top">Indicatif : --</span>
           <span class="clock-pill" id="live-date">--/--/----</span>
           <span class="clock-pill" id="live-clock">--:--:--</span>
@@ -90,7 +93,7 @@
 
   <script type="module">
     import { db } from "./js/config/firebase.js";
-    import { requireAuthLive, logoutOfficer, updateOfficerStatus } from "./js/core/auth.js";
+    import { requireAuthLive, logoutOfficer, updateOfficerStatus, changeOwnPassword } from "./js/core/auth.js";
     import { getRankById, isHighAdmin, canAccessTab, RADIO_STATUSES, DEPARTMENTS, LSSD_RANKS, CERTIFICATIONS } from "./js/config/ranks.js";
     import { updateRouterState } from "./js/core/router.js";
     import { initGlobalSearch } from "./js/core/search.js";
@@ -123,15 +126,19 @@
     let notifListenersBound = false;
 
     requireAuthLive((user, profile, permMatrix, rolesList, ranksList) => {
+      if ((profile.roles || []).includes("doj") && !profile.isAdmin) {
+        window.location.href = "doj.html";
+        return;
+      }
       currentUid = user.uid;
       currentDept = profile.department || "LSPD";
 
-      const effectiveRanks = currentDept === "LSSD" ? LSSD_RANKS : ranksList;
+      const effectiveRanks = ranksList;
       const rank = getRankById(profile.rankId, effectiveRanks);
 
       // Thème dynamique LSPD / LSSD
       const dept = DEPARTMENTS[currentDept] || DEPARTMENTS.LSPD;
-      document.getElementById("theme-stylesheet").href = dept.themeFile;
+      
       document.getElementById("dept-title").textContent = `${dept.shortName} MDT`;
 
       // Infos officier
@@ -156,9 +163,7 @@
       document.getElementById("ghost-indicator").classList.toggle("hidden", !profile.hiddenFromDispatch);
 
       // Bouton switch rapide LSPD <-> LSSD pour les Super-Admins
-      const switchBtn = document.getElementById("btn-switch-dept");
-      switchBtn.classList.toggle("hidden", !isHighAdmin(profile));
-      switchBtn.textContent = currentDept === "LSPD" ? "Passer en Sheriff (LSSD)" : "Passer en LSPD";
+      
 
       // Visibilité dynamique des onglets
       document.querySelectorAll(".nav-item[data-route]").forEach((el) => {
@@ -181,10 +186,15 @@
           }
         });
 
-        switchBtn.addEventListener("click", async () => {
-          const nextDept = currentDept === "LSPD" ? "LSSD" : "LSPD";
-          await updateDoc(doc(db, "officers", currentUid), { department: nextDept });
-          showToast(`Département basculé sur ${nextDept}`, "success");
+        document.getElementById("btn-change-pwd").addEventListener("click", async () => {
+          const np = prompt("Nouveau mot de passe (6 caractères minimum) :");
+          if (!np || np.length < 6) return;
+          try {
+            await changeOwnPassword(np);
+            showToast("Mot de passe modifié avec succès !", "success");
+          } catch (err) {
+            showToast("Déconnectez-vous puis reconnectez-vous avant de changer votre mot de passe.", "error");
+          }
         });
 
         document.getElementById("btn-logout").addEventListener("click", () => {
@@ -209,7 +219,7 @@
           if (window.location.hash !== "#intranet") {
             document.getElementById("dm-unread-dot")?.classList.remove("hidden");
             playAlertSound("dm");
-            showToast("Nouveau message privé dans l'Intranet (1-à-1).", "info");
+            showToast("Nouveau message privé dans la Messagerie Privée.", "info");
           }
         });
       }
